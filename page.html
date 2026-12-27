@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Minolta TC-1 · Break The Camera 相机博物馆</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#20211f;background:#f4f4f1;font:14px -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,"PingFang SC",sans-serif;--accent:#f45124;--edge:clamp(24px,4vw,80px)}
+main{position:relative;isolation:isolate;overflow:hidden;height:100dvh;min-height:640px;background:radial-gradient(ellipse at 33% 43%,#fff 0%,#f6f6f3 50%,#efefec)}
+canvas{position:absolute;inset:0;cursor:grab;touch-action:none}canvas:active{cursor:grabbing}
+header,strong,nav,button,small,.collection{display:flex;align-items:center}
+header{position:relative;height:100px;margin:0 var(--edge);border-bottom:1px solid #20211f21;}
+strong{font-size:20px;letter-spacing:-.85px;gap:11px}
+svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
+strong svg{width:32px;height:32px;stroke:none;fill:currentColor}
+button{cursor:pointer;border:1px solid #20211f32;background:#ffffff60;width:46px;height:46px;border-radius:40px;color:inherit;justify-content:center;transition:border-color .2s}
+button:hover,button[aria-pressed=true]{background:white;border-color:#767872}
+button:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+.shelf{position:absolute;left:50%;transform:translateX(-50%);width:calc(100% - 460px);display:flex;align-items:center;justify-content:center;gap:8px}
+.collection{gap:10px;overflow-x:auto;scrollbar-width:none;overscroll-behavior-x:contain;padding:5px;white-space:nowrap}
+.collection::-webkit-scrollbar{display:none}
+.collection button{flex:none;width:auto;gap:12px;padding:0 19px 0 13px;font-size:14px;font-weight:600;transition:background .2s,border-color .2s}
+.collection button[aria-current=true]{background:white;border-color:#20211f88;box-shadow:0 2px 5px #20211f0a}
+.collection button:hover{border-color:#20211f}
+.collection img{width:46px;height:34px;object-fit:contain}
+.shelf>button{flex:none;width:32px;height:32px;padding:0}
+.shelf>button:disabled{opacity:.35;cursor:default}
+.shelf>button svg{width:16px;height:16px}
+#stage{position:absolute;inset:100px 39% 132px 2%;pointer-events:none}
+section{position:absolute;left:64%;right:6%;top:calc(50% + 30px);transform:translateY(-50%);max-width:520px}
+small{font:12px Menlo,monospace;letter-spacing:1.6px;gap:10px}
+i{width:7px;height:7px;background:var(--accent);border-radius:50%}
+h1{font-size:clamp(64px,7.5vw,126px);letter-spacing:-.07em;line-height:1;margin:14px 0 10px;font-weight:550}
+p{margin:0;color:#62645f;line-height:1.6;font-size:15px;letter-spacing:.5px}
+dl{margin:clamp(20px,4vh,48px) 0 0;border-top:1px solid #20211f66}
+dl div{display:flex;align-items:center;justify-content:space-between;gap:8px;border-bottom:1px solid #20211f23;min-height:clamp(40px,5.7vh,62px)}
+dt{color:#666862;white-space:nowrap;font-size:13px}
+dd{margin:0;text-align:right;font-variant-numeric:tabular-nums;font-weight:500}
+nav,#backTools,#views,#status,#loading{position:absolute;left:50%;transform:translateX(-50%);justify-content:center;white-space:nowrap}
+nav{bottom:8%;gap:14px}
+main:not(.exploded):not(.back) nav,#loading{left:31.5%}
+#break{border:0;width:178px;height:58px;gap:13px;background:#20211f;color:white;font:bold 15px Arial;letter-spacing:1.8px;box-shadow:0 6px 14px #1d1c1717}
+#break:hover{background:#393935}
+#break svg{color:var(--accent);width:23px;height:23px;stroke-width:2.2}
+#spin[aria-pressed=true] svg{color:#dc431b}
+#loading{top:47%}
+#status,output{pointer-events:none;background:#222;color:white;padding:10px 14px;border-radius:8px;font-size:12px}
+#status{top:16%}output{position:fixed}
+#flare{position:absolute;inset:0;pointer-events:none}
+[hidden],#backTools:not(.open),:is(.exploded,.back) section{display:none!important}
+:is(.exploded,.back) header,.macro section{visibility:hidden}
+#views,#backTools{display:flex;gap:4px;background:#e1e3e5;border-radius:30px;padding:4px}
+#views{top:28px}#backTools{bottom:calc(8% + 68px)}
+#views button,#backTools button{font-size:13px;border:0;width:auto;padding:0 18px;height:36px;background:none}
+:is(#views,#backTools) button:is(:hover,[aria-pressed=true]){background:#fff}
+main.exploded,main.back{height:100dvh;min-height:0;position:fixed;inset:0;background:radial-gradient(ellipse at 52% 44%,#fcfdff,#eef1f5 65%,#d9dee6)}
+main.optical{color:#f4f4f2;background:radial-gradient(ellipse at 50% 41%,#333638,#16181a 76%,#101112)}
+.optical button{border-color:#ffffff36;background:#ffffff0a}
+.optical #views{background:#232528}
+.optical #views button:is(:hover,[aria-pressed=true]){background:#414549}
+.optical #break{background:#f5f4ee;color:#161717}
+@media(max-width:900px){
+ main{height:auto;min-height:100dvh;background:radial-gradient(ellipse at 50% 25%,white,#f4f4f1 60%);--stage:clamp(275px,70vw,460px)}
+ header{height:112px;margin:0 18px;flex-direction:column;justify-content:center;gap:6px}.shelf{position:static;transform:none;width:100%;gap:4px}strong{font-size:16px;gap:7px}strong svg{width:25px;height:25px}
+ .collection button{height:40px;padding:0 11px;gap:6px;font-size:12px}.collection img{width:34px;height:26px}
+ #stage{position:relative;inset:auto;height:var(--stage)}
+ main:not(.exploded):not(.back) nav{top:calc(112px + var(--stage));bottom:auto;left:50%}
+ #loading{left:50%;top:210px}
+ section{position:relative;inset:auto;transform:none;margin:92px auto 40px;width:88%;max-width:590px}
+ h1{font-size:62px;margin:10px 0 5px}dl{margin-top:21px}dl div{min-height:46px}
+ #break{height:50px;width:155px}nav{bottom:5%;gap:10px}#backTools{bottom:calc(5% + 58px)}
+ #views button,#backTools button{font-size:12px;padding:0 clamp(5px,2vw,15px)}
+ .macro section{visibility:visible}
+}
+@media(max-width:370px){strong{font-size:14px}header{margin:0 10px}.collection button{padding:0 8px}}
+@media(max-height:620px){#views{top:6px}.exploded nav,.back nav{bottom:2%}#break{height:44px}}
+</style>
+<main>
+<canvas aria-label="Minolta TC-1 交互模型"></canvas><div id="loading">正在加载 TC-1…</div>
+<header><strong><svg viewBox="0 0 36 36"><path d="M1 23l17 9 17-9v5l-17 9L1 28zM1 15l17 9 17-9v5l-17 9L1 20z"/><path fill="#ff5729" d="M1 10l17-9 17 9-17 9z"/></svg>Break The Camera</strong><div class="shelf" role="group" aria-label="相机馆藏">
+<button hidden aria-label="向左浏览相机"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>
+<div class="collection"><button id="tc1" aria-current="true" title="回到 TC-1 初始视角"><img id="thumb" alt="">Minolta TC-1</button></div>
+<button hidden aria-label="向右浏览相机"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
+</div></header>
+<div id="stage"></div>
+<section>
+<small><i></i>MINOLTA &nbsp; / &nbsp; 1996</small>
+<h1>TC-1</h1><p>美能达 · 35 mm 袖珍胶片相机</p>
+<dl>
+<div><dt>镜头</dt><dd>G-ROKKOR 28 mm F3.5</dd></div>
+<div><dt>光学结构</dt><dd>5 组 5 片</dd></div>
+<div><dt>光圈</dt><dd>F3.5 / 5.6 / 8 / 16</dd></div>
+<div><dt>快门速度</dt><dd>8 s – 1/750 s</dd></div>
+<div><dt>机身材质</dt><dd>钛合金外壳</dd></div>
+<div><dt>尺寸</dt><dd>99 × 59 × 29.5 mm</dd></div>
+<div><dt>重量</dt><dd>185 g（不含电池）</dd></div>
+</dl></section>
+<div id="views" hidden aria-label="拆解视图"><button id="all" aria-pressed="true">整机</button><button id="optics">镜头组</button><button id="mechanics">机芯</button><button id="bareFront">去壳正面</button><button id="bareBack">去壳背面</button></div>
+<div id="backTools"><button id="door">打开机背</button><button id="corner" hidden>斜侧特写</button><button id="wellView" hidden>片仓仰视</button><button id="padView" hidden>压片板特写</button></div>
+<nav><button id="reset" title="重置视角" aria-label="重置视角"><svg viewBox="0 0 24 24"><path d="M4 10a8.3 8.3 0 1 1 1.5 7M4 4v6h6"/></svg></button>
+<button id="break"><svg viewBox="0 0 24 24"><path d="M9 9 3 3m0 5V3h5m7 6 6-6m-5 0h5v5M9 15l-6 6m5 0H3v-5m12-1 6 6m0-5v5h-5"/></svg><span>BREAK</span></button>
+<button id="spin" title="自动旋转" aria-label="自动旋转" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M5 9c-6 3-2 8 7 8s13-5 7-8M9 14l3 3-3 3M9 5l6 3.5L9 12Z"/></svg></button></nav>
+<div id="flare" hidden></div><div id="status" role="status" hidden></div><output hidden></output>
+</main>
+<script type="application/octet-stream" id="asset">/*MODEL*/</script><script>/*BUNDLE*/</script></html>
