@@ -51,10 +51,14 @@ function updateArrows(){
  prev.disabled=collection.scrollLeft<=1
  next.disabled=collection.scrollLeft+collection.clientWidth>=collection.scrollWidth-1
 }
+function centerSelection(){
+ const item=collection.querySelector('[aria-current]')
+ if(item)collection.scrollLeft=item.offsetLeft-collection.offsetLeft+(item.offsetWidth-collection.clientWidth)/2
+}
 const shelfResize=new ResizeObserver(()=>{
  const fits=collection.scrollWidth<=collection.parentElement.clientWidth
  prev.hidden=next.hidden=fits
- updateArrows()
+ centerSelection();updateArrows()
 })
 shelfResize.observe(collection.parentElement)
 shelfResize.observe(collection)
@@ -66,9 +70,11 @@ for(const arrow of [prev,next])arrow.onclick=()=>{
 const specNodes=document.querySelectorAll('section small,section h1,section p,section dd')
 const specs={
  tc1:[...specNodes].map(el=>el.innerHTML),
- t3:['<i></i>CONTAX &nbsp; / &nbsp; 2001','T3','康泰时 · 35 mm 袖珍胶片相机','Sonnar T* 35 mm F2.8','4 组 6 片','F2.8 – F16','16 s – 1/1200 s（P）','钛金属外壳','105 × 63 × 30.5 mm','230 g（不含电池）']
+ t3:['<i></i>CONTAX &nbsp; / &nbsp; 2001','T3','康泰时 · 35 mm 袖珍胶片相机','Sonnar T* 35 mm F2.8','4 组 6 片','F2.8 – F16','16 s – 1/1200 s（P）','钛金属外壳','105 × 63 × 30.5 mm','230 g（不含电池）'],
+ rx1:['<i></i>SONY &nbsp; / &nbsp; 2012','RX1','索尼 · 全画幅固定镜头数码相机','Sonnar T* 35 mm F2','7 组 8 片','F2 – F22','30 s – 1/4000 s（随光圈）','镁合金外壳','113.3 × 65.4 × 69.6 mm','453 g（仅机身）']
 }
-const homes={tc1:new T.Vector3(75,86,337).setLength(355),t3:new T.Vector3(149,110,313).setLength(355)}
+const selectedId=()=>Object.hasOwn(specs,location.hash.slice(1))?location.hash.slice(1):'tc1'
+const homes={rx1:new T.Vector3(142,82,315).setLength(355),tc1:new T.Vector3(75,86,337).setLength(355),t3:new T.Vector3(149,110,313).setLength(355)}
 const models={}
 
 const loading=$('#loading'),loadingText=$('#loading span'),loadingProgress=$('#loading progress')
@@ -78,30 +84,31 @@ const assets=(async()=>{
  renderer.setSize(184,136)
  camera.aspect=184/136;camera.fov=14;camera.updateProjectionMatrix()
  let completed=0
- await Promise.all(['tc1','t3'].map(async id=>{
-  const el=$(id==='t3'?'#asset-t3':'#asset')
+ await Promise.all(Object.keys(specs).map(async id=>{
+  const el=$(id==='tc1'?'#asset':'#asset-'+id)
   const packed=Uint8Array.fromBase64?Uint8Array.fromBase64(el.textContent):decode64(el.textContent)
   el.textContent=''
   const stream=new Blob([packed]).stream().pipeThrough(new DecompressionStream('gzip'))
   const {scene:asset}=await new GLTFLoader().parseAsync(await new Response(stream).arrayBuffer(),'')
   const model=models[id]=asset.getObjectByName(id.toUpperCase())
+  camera.fov=id==='rx1'?17:14;camera.updateProjectionMatrix()
   camera.position.copy(homes.t3);camera.lookAt(0,0,0)
   model.scale.setScalar(1);scene.add(model)
   renderer.render(scene,camera)
   $('#'+id+' img').src=canvas.toDataURL('image/webp')
   scene.remove(model)
-  loadingProgress.value=++completed*30
+  loadingProgress.value=++completed*80/Object.keys(specs).length
  }))
 })()
 const breakIcon=$('#break path').getAttribute('d')
 let active,dispose,exhibitActive,selection=0
 async function selectModel(){
- const id=location.hash==='#t3'?'t3':'tc1'
+ const id=selectedId()
  if(active===id){exhibitActive();return}
  const request=++selection
  main.classList.add('loading')
  loading.hidden=loadingProgress.hidden=false
- loadingProgress.value=Object.keys(models).length*30
+ loadingProgress.value=Object.keys(models).length*80/Object.keys(specs).length
  canvas.setAttribute('aria-busy','true')
  dispose?.()
  active=dispose=null
@@ -109,7 +116,8 @@ async function selectModel(){
  loadingText.textContent='正在加载 '+name+'…'
  collection.querySelector('[aria-current]')?.removeAttribute('aria-current')
  item.setAttribute('aria-current','true')
- collection.scrollLeft=item.offsetLeft-collection.offsetLeft+(item.offsetWidth-collection.clientWidth)/2
+ centerSelection()
+ window.scrollTo(0,0)
  document.title=name+' · Break The Camera 相机博物馆'
  canvas.setAttribute('aria-label',name+' 交互模型')
  specNodes.forEach((el,i)=>el.innerHTML=specs[id][i])
@@ -140,14 +148,15 @@ async function selectModel(){
 collection.onclick=e=>{
  const item=e.target.closest('button')
  if(!item)return
- const id=location.hash==='#t3'?'t3':'tc1'
+ const id=selectedId()
  if(id===item.id){if(active===id)exhibitActive();else if(loadingProgress.hidden)selectModel()}
  else location.hash=item.id
 }
 window.addEventListener('hashchange',selectModel)
 selectModel()
 function show(id,onFirstRender){
-const t3=id==='t3',model=models[id].clone(),home=homes[id]
+const rx1=id==='rx1',t3=id==='t3',model=models[id].clone(),home=homes[id]
+camera.near=rx1?5:1
 const events=new AbortController(),{signal}=events
 const resources=new Map()
 model.traverse(o=>{
@@ -161,18 +170,23 @@ Object.assign(controls,{enablePan:false,enableDamping:true,dampingFactor:.14,min
 model.scale.setScalar(1);scene.add(model);model.updateMatrixWorld(true)
 const get=name=>model.getObjectByName(name)
 const parts=model.children
+const nav=$('nav')
 const [hinge,latch,doorHinge,diskCell,cover,lever,dial,release,slider,shutter,diopter]=
  ['Hinge','Latch','BatteryHinge','Cell','Cover','Lever','Dial','Release','Slider','Shutter','Diopter'].map(get)
 // Keep the TC-1 guide rail under the thumb rest across its full travel.
-if(!t3)get('Selector_Steel').scale.x=.8
-const latchRest=latch.position.y,latchTravel=latch.userData.stroke
+if(id==='tc1')get('Selector_Steel').scale.x=.8
+const latchRest=rx1?latch.position.x:latch.position.y,latchTravel=rx1?3:latch.userData.stroke
 const rearPivots=parts.flatMap(p=>p.children).filter(o=>o.userData.control==='door'&&o.name.endsWith('Pivot'))
 const lockPivot=get('BatteryLockPivot')
 const blades=[0,1,2].map(i=>get('Iris'+i))
-const lensGlass=Array.from({length:t3?6:5},(_,i)=>get('Glass'+i))
+const lensGlass=Array.from({length:rx1?8:t3?6:5},(_,i)=>get('Glass'+i))
 const glassSpread={value:0},focusRest=lensGlass[1].position.z
+const focusDrives=rx1?[0,1].map(i=>{
+ const moving=[lensGlass[i+1],get('CellSlide'+i),get('Carriage'+i)]
+ return {moving,rest:moving.map(o=>o.position.z),shaft:get('LeadScrew'+i)}
+}):[]
 const curtains=[0,1].map(i=>get('Curtain'+i))
-const step=2*Math.PI/7,fStops=t3?[2.8,4,5.6,8,11,16]:[3.5,5.6,8,16]
+const step=2*Math.PI/7,fStops=rx1?[2,2.8,4,5.6,8,11,16,22]:t3?[2.8,4,5.6,8,11,16]:[3.5,5.6,8,16]
 const mats={}
 let lamp,bulb
 model.traverse(o=>{
@@ -198,7 +212,7 @@ function grain(size){
  map.wrapS=map.wrapT=T.RepeatWrapping;map.repeat.set(size,size);return map
 }
 // Microfinish remains fixed to each part. Filter the grain when zoomed out.
-for(const m of [ti,rubber,silver]){
+for(const m of [rx1?mats.Magnesium:ti,rubber,silver]){
  const isGrip=m===rubber
  m.customProgramCacheKey=()=>isGrip?'pebble':'satin'
  m.onBeforeCompile=s=>{
@@ -206,8 +220,8 @@ for(const m of [ti,rubber,silver]){
   s.vertexShader='varying vec3 localMM;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nlocalMM=position;')
   s.fragmentShader='varying vec3 localMM; uniform sampler2D grit;\n'+s.fragmentShader.replace('#include <roughnessmap_fragment>',`
    #include <roughnessmap_fragment>
-   vec2 coord=(localMM.xy+localMM.z*vec2(.37,.86));
-   float stipple=texture2D(grit,coord/${isGrip?'153.':'24.'}).r-.5;
+   vec2 coord=${isGrip&&rx1?'vec2(localMM.x+(localMM.z < -8.?-localMM.z:localMM.z),localMM.y)':'(localMM.xy+localMM.z*vec2(.37,.86))'};
+   float stipple=texture2D(grit,coord/${isGrip?(rx1?'121.':'153.'):'24.'}).r-.5;
    ${isGrip?`vec2 cell=coord*vec2(1.53,2.98);
    vec2 part=fract(cell);
    float pebble=2.;
@@ -220,11 +234,15 @@ for(const m of [ti,rubber,silver]){
    stipple=.47*stipple+.43*(.42-smoothstep(.11,.73,pebble))*(1.-smoothstep(.19,.74,fwidth(cell.y)));`:''}
    float hairline=texture2D(grit,coord/vec2(520.,24.)).r-.5;
    roughnessFactor+=stipple*${isGrip?'.29':'.14'}+hairline*.035;
-   diffuseColor.rgb*=1.+stipple*${isGrip?'1.32':'.27'}+hairline*.05;`)
+   diffuseColor.rgb*=1.+stipple*${isGrip?(rx1?'1.7':'1.32'):'.27'}+hairline*.05;`)
    .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
     normal=normalize(normal+vec3(dFdx(stipple),dFdy(stipple),0.)*${isGrip?'.83':'.039'});`)
  }
 }
+const surface=grain(1);surface.colorSpace=T.NoColorSpace
+const releaseY={value:latchRest+.51},portShade={value:1}
+let skin,backPane,lcdCover
+if(!rx1){
 const finish=ti.onBeforeCompile
 ti.customProgramCacheKey=()=>'titanium'
 ti.onBeforeCompile=s=>{
@@ -239,7 +257,6 @@ ti.onBeforeCompile=s=>{
    #include <opaque_fragment>`)
 }
 // The moving thumb shades the recessed metal track underneath it.
-const releaseY={value:latchRest+.51}
 if(!t3)mats.ReleaseTrack.onBeforeCompile=s=>{
  finish(s)
  s.uniforms.releaseY=releaseY
@@ -252,9 +269,8 @@ if(!t3)mats.ReleaseTrack.onBeforeCompile=s=>{
   #include <opaque_fragment>`)
 }
 // Soft occlusion from the deployed lens. Fade it as the lens and fascia separate.
-const portShade={value:1}
 const fascia=get('Fascia').children.find(o=>o.material===ti)
-const skin=fascia.material=ti.clone()
+skin=fascia.material=ti.clone()
 skin.customProgramCacheKey=()=>'lensSeat'
 skin.onBeforeCompile=s=>{
  ti.onBeforeCompile(s)
@@ -265,14 +281,34 @@ skin.onBeforeCompile=s=>{
    outgoingLight*=1.-portShade*.61*exp(-separation*.81);
    #include <opaque_fragment>`)
 }
-const surface=grain(1);surface.colorSpace=T.NoColorSpace
+}
 // The pupil, LCD and indicator light change with the controls.
-const lcd=texture(t3?680:384,t3?230:480,()=>{})
-const screen=new T.Mesh(new T.PlaneGeometry(...(t3?[22.6,7.7]:[12.76,15.73])),new T.MeshStandardMaterial({map:lcd,emissiveMap:lcd,roughness:.67,envMapIntensity:.34}))
+const lcd=texture(rx1?960:t3?680:384,rx1?640:t3?230:480,()=>{})
+const screen=new T.Mesh(new T.PlaneGeometry(...(rx1?[64.5,43]:t3?[22.6,7.7]:[12.76,15.73])),new T.MeshStandardMaterial({map:lcd,emissiveMap:lcd,roughness:.67,envMapIntensity:.34}))
+if(rx1){
+ screen.position.set(13.6,-2,-15.52);screen.rotation.y=Math.PI
+ screen.material.roughness=.36;screen.material.envMapIntensity=.018
+ // The front and top dials share a fine circular machined finish.
+ mats.TurnedDial.onBeforeCompile=s=>{
+  s.vertexShader='varying vec3 radial;\n'+s.vertexShader.replace('#include <begin_vertex>',`
+   #include <begin_vertex>
+   radial=mat3(modelViewMatrix)*(abs(position.y)>25.?vec3(position.x,0.,position.z):vec3(position.xy,0.));`)
+  s.fragmentShader='varying vec3 radial;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
+   float r=length(radial);
+   vec3 d=radial/max(.01,r);
+   float shine=pow(abs(dot(d,normalize(vec3(.74,.38,.23)))),4.);
+   float toolMarks=cos(r*86.)*(1.-smoothstep(.02,.08,fwidth(r)));
+   outgoingLight*=.89+.52*shine+.105*toolMarks;
+   #include <opaque_fragment>`)
+ }
+ mats.Magnesium.envMapIntensity=.83
+ mats.Anodized.envMapIntensity=.68
+ mats.Leather.color.setHex(0x1b1c1e)
+ mats.Lamp.color.setHex(0x210f0b)
+}else{
 screen.position.set(...(t3?[36.55,31.22,6.2]:[36.38,29.443,-1]));screen.rotation.x=-Math.PI/2;screen.rotation.z=Math.PI
-get('Display').add(screen)
 if(!t3)mats.Coating.envMapIntensity=.19
-const backPane=get('BackWindowPivot').children.find(o=>o.material===(t3?mats.Smoked:mats.Window))
+backPane=get('BackWindowPivot').children.find(o=>o.material===(t3?mats.Smoked:mats.Window))
 backPane.material=mats.Window.clone()
 backPane.material.color.setHex(0x181419)
 backPane.material.opacity=t3?.95:.66
@@ -341,14 +377,16 @@ mats.Window.onBeforeCompile=s=>{
   diffuseColor.a+=.54*card+.26*band+.17*rim;
   #include <opaque_fragment>`)
 }
-const lcdCover=get('Display').children.find(o=>o.material===mats.Window)
+lcdCover=get('Display').children.find(o=>o.material===mats.Window)
 lcdCover.material=mats.Window.clone()
 lcdCover.material.opacity=.058
 lcdCover.material.envMapIntensity=.25
 
+}
+get('Display').add(screen)
 mats.LensGlass.opacity=.16
 mats.LensGlass.envMapIntensity=.42
-mats.Bulb.onBeforeCompile=s=>{
+if(!rx1)mats.Bulb.onBeforeCompile=s=>{
  s.vertexShader='varying vec2 lampUV;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n lampUV=(position.xy-'+(t3?'vec2(37.03,21.38)':'vec2(36.,23.17)')+')/vec2(8.2,3.65);')
  s.fragmentShader='varying vec2 lampUV;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
   float rim=smoothstep(.48,1.,abs(lampUV.y));
@@ -389,6 +427,13 @@ for(const [i,g] of lensGlass.entries()){
       float bloom=exp(-pow(length((q-vec2(.0,-.28))*vec2(1.84,4.1)),2.));
       outgoingLight=outgoingLight*.49+vec3(.011,.016,.009)+vec3(.025,.05,.118)*bloom;
     }`:''}
+    ${rx1?`
+    vec2 uv=diskUV-vec2(.03,.12)+eye.xy*.47;
+    float blue=exp(-pow(length((uv-vec2(-.31,.2))*vec2(2.,2.7)),2.));
+    float lamp=exp(-pow(length((uv-vec2(-.26,.16))*vec2(13.,17.)),2.));
+    outgoingLight=outgoingLight*.15+vec3(.001,.002,.004)+vec3(.012,.035,.041)*blue+vec3(.15,.32,.24)*lamp+rim*vec3(.018,.012,.028);
+    diffuseColor.a=.48+.21*blue+.2*lamp;
+    `:''}
     outgoingLight=mix(outgoingLight,glassColor*(.7+.53*normal.y)+2.7*strip+flare+edge*1.34,spread);
     diffuseColor.a=mix(diffuseColor.a,min(1.,.31+edge*.83+strip*.58+smoothstep(.967,1.,length(diskUV))*.41),spread);
     #include <opaque_fragment>`)
@@ -396,51 +441,90 @@ for(const [i,g] of lensGlass.entries()){
 }
 // Distances from the actual assembly seats, in the camera's local millimetres.
 // X runs across the film, Y is vertical and +Z points towards the subject.
-const [lx,ly]=t3?[-3.05,-6.55]:[-.5,-1.6]
+const [lx,ly]=rx1?[7.5,0]:t3?[-3.05,-6.55]:[-.5,-1.6]
 const viewQ=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().lookAt(home,new T.Vector3(),camera.up))
 const lensBase=new Set('Chassis PCB ControlFlex Carrier Actuator Linkage FilmGate'.split(' '))
 const mechanism=new Set('Chassis BatteryCradle FilmGate GuideRails LightTunnel RewindFork DXContacts LatchReceiver HingePin FinderHousing FinderObjective PrismClip PrismHood FinderBridge FinderFlex Sprocket Takeup DriveMotor PCB FPC ControllerPCB RearPCB DisplayRibbon Wiring ControlFlex Carrier Helix Linkage Actuator Shield Transport BearingPlate AFMask AFCondenser0 AFCondenser1 Rangefinder Finder ReturnPrism FinderFrame FlashModule Xenon FlashPCB Capacitor Encoder ReleaseContact LensMount'.split(' '))
 const fixedLeg=get('FlexLeg0'),movingLeg=get('FlexLeg1')
+if(rx1){
+ mechanism.clear()
+ for(const p of parts)if(p.userData.internal)mechanism.add(p.name)
+ lensBase.clear()
+ for(const name of ['SensorPCB','Imager','LowPass','Chassis'])lensBase.add(name)
+}
 if(t3)for(const p of parts)if(p.userData.system&&p.userData.system!=='shutter')mechanism.add(p.name)
 if(t3)lensBase.add('LensMotor')
 if(t3)for(const name of ['ShutterFlex','BarrierDrive','Assist','Meter','ModeDial','ControlDeck','Eyepiece','CartridgeSpring'])mechanism.add(name)
 const identity=new T.Quaternion(),pose=new T.Quaternion(),shift=new T.Vector3()
 let view='all',bare=false,portrait=false,unit=1
+// Keep each subassembly together and lift it along its mounting axis.
+const layers=[
+ [0,47,0,'Crown'],
+ [0,59,0,'DialAssembly ModeDial ShutterCap AFKey LCDPanel SlideKey Display'],
+ [0,32,0,'PCB ControlDeck DisplayRibbon ReleaseContact Encoder ModeEncoder FinderBridge FinderFlex PrismClip FinderReadout'],
+ [0,16,0,'Finder FinderFrame FinderHousing FinderObjective ReturnPrism PrismHood Rangefinder AFBoard AFMask AFCondenser0 AFCondenser1 FlashModule FlashPCB Xenon Eyepiece DiopterWheel'],
+ [0,0,-18,'FilmGate GuideRails Sprocket'],
+ [0,0,-42,'Pressure PressurePlate PadCarrier GuideClip LeafSprings DoorGuide'],
+ [0,0,-72,'Rear RearKeys BackWindow CornerCap LatchRail'],
+ [0,-17,0,'GearBed DriveMotor MotorFlex Transport BearingPlate'],
+ [0,-31,0,'RewindTrain WindingTrain'],
+ [0,t3?-46:-34,0,'Base'],
+ [0,t3?-57:-46,0,'TripodSocket RewindKey BatteryLock'],
+ t3?[48,0,0,'BatteryDoor']:[0,-46,0,'BatteryDoor'],
+ t3?[34,0,0,'Battery']:[0,-17,0,'Battery'],
+]
+for(const [x,y,z,names] of layers){
+ for(const name of names.split(' ')){
+  const part=parts.find(p=>p.name===name)
+  if(part)part.layer=new T.Vector3(x,y,z)
+ }
+}
 for(const p of parts){
  p.center=new T.Box3().setFromObject(p,true).getCenter(new T.Vector3())
  p.optic=p.userData.lensStation!==undefined
- if(p.optic)p.center.set(lx,ly,p.center.z)
+ if(p.optic&&!p.userData.explode[1])p.center.set(lx,ly,p.center.z)
+ if(rx1)p.layer=new T.Vector3(...p.userData.layer)
+ else if(p.optic)p.layer=new T.Vector3(0,0,p.userData.explode[2]*.58)
  p.offset=new T.Vector3()
  p.delay=p.userData.delay
+ if(rx1){
+  let assembly=p
+  while(assembly.userData.assembly)assembly=get(assembly.userData.assembly)
+  p.delay=assembly.userData.delay
+  if(['Battery','MemoryCard'].includes(p.name))p.delay=.34
+  if(['Base','BatteryDoor','TripodSocket'].includes(assembly.name))p.delay=0
+ }
 }
 function prepareLayout(){
  portrait=innerHeight>innerWidth*1.23
  bare=view==='bareFront'||view==='bareBack'
  const lens=view==='optics',core=view==='mechanics'
  main.classList.toggle('optical',lens)
- const direction=bare?new T.Vector3(.025,.055,view==='bareFront'?1:-1):lens?new T.Vector3(1,.064,.365):core?new T.Vector3(.46,.52,1):new T.Vector3(1,.54,.71)
+ const direction=bare?new T.Vector3(.025,.055,view==='bareFront'?1:-1):lens?new T.Vector3(1,.064,rx1?.105:.365):core?new T.Vector3(.46,.52,1):new T.Vector3(1,.54,.71)
  pose.copy(viewQ)
  if(portrait&&lens)pose.multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0,0,1),-Math.PI/2))
  pose.multiply(new T.Quaternion().setFromRotationMatrix(new T.Matrix4().lookAt(direction,new T.Vector3(),camera.up)).invert())
  shift.set(-lx,lens?-ly:core&&t3?-14:core||bare?0:-3,bare?0:lens?(t3?-81:-75):core?-6:-18)
  // Center the longer T3 stack with its bottom cover below the gear train.
  if(t3&&view==='all')shift.y=8
+ if(rx1)shift.set(lens?-lx:0,view==='all'?7:lens?-4:0,lens?-125:core?26:bare?-7:-83)
  for(const p of parts){
   if(bare){
-   p.inView=mechanism.has(p.name)||p.optic
+   p.inView=(mechanism.has(p.name)||p.optic)&&!(rx1&&view==='bareBack'&&['Shield','DisplayRibbon'].includes(p.name))
    p.offset.set(0,0,0)
    continue
   }
   p.inView=lens?p.optic||lensBase.has(p.name):!core||mechanism.has(p.name)
   if(!p.inView)continue
-  if(p.optic&&view!=='all')p.offset.set(0,0,(lens?p.userData.lensStation+17:12)-p.center.z)
+  if(rx1&&lens&&!p.optic)p.offset.set(0,0,({SensorPCB:-27,Imager:-13,LowPass:0,Chassis:13})[p.name]-p.center.z)
+  else if(p.optic&&view!=='all')p.offset.set(0,rx1?p.userData.explode[1]:0,(lens?p.userData.lensStation+17:12)-p.center.z)
   else if(lens)p.offset.set(0,0,0)
   else p.offset.fromArray(p.userData.explode)
   if(core&&p.name==='BarrierDrive')p.offset.z+=26
-  if(core)p.offset.multiplyScalar(.92)
+  if(core&&!rx1)p.offset.multiplyScalar(.92)
  }
 }
-const line=new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(lx,ly,-3),new T.Vector3(lx,ly,174)]),
+const line=new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(lx,ly,-3),new T.Vector3(lx,ly,rx1?277:174)]),
  new T.LineDashedMaterial({color:0x9b9487,dashSize:1.12,gapSize:1,transparent:true,opacity:.68}))
 line.computeLineDistances();scene.add(line)
 function guides(){
@@ -451,7 +535,7 @@ function guides(){
 }
 const exterior=new Set(['Crown','Base','Fascia','Chassis','Rear','DialAssembly','BatteryLock','TripodSocket','RewindKey','CornerCap','BackWindow','HingePin','DiopterWheel','AFGlass','AFMask','AFCondenser0','AFCondenser1','Rangefinder','VFGlass','Grip','LampBezel','Diffuser','ShutterCap','AFKey','SlideKey','LCDPanel','RearKeys','Eyepiece','BatteryDoor'])
 function visibility(){
- const reveal=t3||progress>0||hinge.rotation.y>.001||doorHinge.rotation.x>.001||doorOpen||cellOpen
+ const reveal=rx1||t3||progress>0||hinge.rotation.y>.001||doorHinge.rotation.x>.001||doorOpen||cellOpen
  for(const p of parts){
   p.visible=inspection?p===inspection:progress===1?p.inView:reveal||p.optic||exterior.has(p.name)||(p.name==='Shield'&&extension<1)
  }
@@ -463,7 +547,7 @@ const doorAngle=t3?2.52:2.04
 let swing=0,doorOpen=false,cellOpen=false,inspection=null
 // The second separation follows each assembly's own axis, so it remains
 // coherent when the viewer orbits a selected part.
-const nested=t3?{
+const nested=rx1?{Aperture:['Iris',9,'z',i=>(i-4)*3.6],Leaf:['Petal',5,'z',i=>(i-2)*5]}:t3?{
  Barrier:['Barrier',4,'z',i=>(i-1.5)*5],
  Leaf:['Petal',3,'z',i=>(i-1)*7],
  ClosingLeaf:['ClosingPetal',3,'z',i=>(i-1)*7]
@@ -476,6 +560,7 @@ const nested=t3?{
  Leaf:['Curtain',2,'z',i=>5+i*8]
 }
 let detail=0,detailNodes=[]
+const beforeInspection=new T.Vector3()
 function separate(k){
  for(const {node,axis,rest,travel} of detailNodes)node.position[axis]=rest+travel*k
 }
@@ -483,12 +568,20 @@ function inspect(part){
  separate(0);detailNodes=[];detail=0
  $('#status').hidden=true
  controls.minDistance=part?4:97
+ if(rx1)camera.near=part ? .5 : 5
  if(!part){
   const dir=camera.position.clone().sub(controls.target).normalize()
-  controls.target.set(0,0,0);camera.position.copy(dir.multiplyScalar(355))
+  controls.target.set(0,0,0);camera.position.copy(rx1?beforeInspection:dir.multiplyScalar(355))
  }else{
   spin(false)
-  if(nested[part.name]){
+  beforeInspection.copy(camera.position)
+  if(rx1&&part.name.startsWith('FocusMotor')){
+   for(const [prefix,distance] of [['DriveCover',5],['Pickup',-6]]){
+    const node=part.getObjectByName(prefix+part.name.at(-1))
+    detailNodes.push({node,axis:'y',rest:node.position.y,travel:Math.sign(node.position.y)*distance})
+   }
+   separate(1)
+  }else if(nested[part.name]){
    const [prefix,count,axis,offset]=nested[part.name]
    for(let i=0;i<count;i++){
     const node=get(prefix+i)
@@ -500,6 +593,9 @@ function inspect(part){
   const bounds=new T.Box3().setFromObject(part,true)
   separate(0)
   const dir=camera.position.clone().sub(controls.target).normalize()
+  if(rx1&&['PCB','SensorPCB','CardBoard'].includes(part.name))dir.set(-.12,.09,-1).normalize().applyQuaternion(model.quaternion)
+  if(rx1&&part.name.startsWith('FocusMotor'))dir.set(.94,.42*Math.sign(part.center.y),-.44).normalize().applyQuaternion(model.quaternion)
+  if(rx1&&part.name==='LensFlex')dir.set(.8,.31,-.61).normalize().applyQuaternion(model.quaternion)
   bounds.getCenter(controls.target)
   const size=bounds.getSize(new T.Vector3()).length()
   camera.position.copy(controls.target).addScaledVector(dir,Math.max(5,size*355*unit/Math.min(innerWidth*.84,innerHeight*.69)))
@@ -512,34 +608,39 @@ const shadow=document.createElement('div')
 shadow.className='contact-shadow'
 shadow.style.cssText='position:absolute;left:50%;transform:translate(-50%,-50%);background:radial-gradient(ellipse,#362d2342,transparent 69%);pointer-events:none'
 canvas.before(shadow)
-let shadowsDirty=true,open=false,progress=0,dirty=true,last=0
+let shadowsDirty=true,open=false,targetProgress=0,progress=0,dirty=true,last=0
 const header=$('header')
-let w,h,cx,cy,bodyScale,headerHeight
+let w,h,cx,cy,bodyScale,headerHeight,navStart,navEnd
 function measure(){
  headerHeight=header.offsetHeight
  w=main.clientWidth
  h=main.matches('.exploded,.back')?innerHeight:Math.min(main.clientHeight,stage.offsetTop+stage.offsetHeight+132)
  cx=stage.offsetLeft+stage.offsetWidth/2
  cy=stage.offsetTop+stage.offsetHeight/2
- bodyScale=Math.min(stage.offsetWidth/126,stage.offsetHeight/99)
+ navStart=stage.offsetTop+stage.offsetHeight
+ navEnd=innerHeight*(innerHeight<=620?.98:.95)-nav.offsetHeight
+ bodyScale=rx1?Math.min(stage.offsetWidth/148,stage.offsetHeight/112):Math.min(stage.offsetWidth/126,stage.offsetHeight/99)
  renderer.setSize(w,h)
 }
 function fit(){
- const k=progress*progress*(3-2*progress)
- const doorFactor=T.MathUtils.smoothstep(Math.abs(hinge.rotation.y),0,doorAngle)
+ const k=T.MathUtils.smoothstep(progress,0,.5)
+ const spread=T.MathUtils.smoothstep(progress,.5,1)
+ const doorFactor=rx1?T.MathUtils.smoothstep(swing,0,1):T.MathUtils.smoothstep(Math.abs(hinge.rotation.y),0,doorAngle)
 
- const openScale=Math.min(w/221,(h-headerHeight)/128)
- const [wide,high]=bare?[124,82]:view==='all'?(t3?[395,286]:[365,254]):view==='optics'?(t3?[229,96]:[211,90]):(t3?[278,214]:[274,159])
+ const openScale=rx1?Math.min(w/168,(h-headerHeight)/162):Math.min(w/221,(h-headerHeight)/128)
+ const [wide,high]=rx1?(bare?[137,90]:view==='all'?[550,338]:view==='optics'?[337,176]:[323,254]):bare?[124,82]:view==='all'?(t3?[395,286]:[365,254]):view==='optics'?(t3?[229,96]:[211,90]):(t3?[278,214]:[274,159])
  const vertical=portrait&&view==='optics'
- const top=headerHeight+60,bottom=h<620?58:Math.max(76,h*.08+50)
+ const top=headerHeight+60,bottom=(h<620?58:Math.max(76,h*.08+50))
  const available=Math.max(100,h-top-bottom)
  const explodedScale=vertical?Math.min(w/high,available/wide):Math.min(w/wide,available/high)
  // Longer effective focal length in break mode keeps parallel assemblies readable.
  const scale=1-.51*k
- unit=T.MathUtils.lerp(T.MathUtils.lerp(bodyScale,openScale,doorFactor),explodedScale,k)/scale
+ unit=T.MathUtils.lerp(T.MathUtils.lerp(bodyScale,openScale,doorFactor),T.MathUtils.lerp(Math.min(w/(rx1?278:244),available/(rx1?231:201)),explodedScale,spread),k)/scale
  const centered=Math.max(k,doorFactor)
  const middle=T.MathUtils.lerp(cy,k>0?(h+top-bottom)/2:(h+headerHeight)/2,centered)
  const center=T.MathUtils.lerp(cx,w/2,centered)
+ nav.style.left=center+'px'
+ if(w<=900)nav.style.setProperty('--nav-top',T.MathUtils.lerp(navStart,navEnd,k)+'px')
  shadow.style.left=center+'px'
  camera.aspect=w/h;camera.fov=T.MathUtils.radToDeg(2*Math.atan(h/(2*unit*355)))
  camera.setViewOffset(w,h,w/2-center,h/2-middle,w,h)
@@ -548,13 +649,15 @@ function fit(){
  camera.updateProjectionMatrix()
  shadow.style.width=unit*scale*magnification*(134+100*k)+'px';shadow.style.height=unit*magnification*14+'px'
  const assembly=view==='all'&&!inspection
- shadow.style.top=middle+unit*scale*magnification*T.MathUtils.lerp(41,107,k)+'px'
+ shadow.style.top=middle+unit*scale*magnification*T.MathUtils.lerp(41,T.MathUtils.lerp(t3?89:79,107,spread),k)+'px'
  shadow.style.opacity=(1-k)*(1-doorFactor*.79)+(assembly?.44*k:0)
  if(k>0)shadow.style.height=unit*scale*magnification*(14+9*k)+'px'
  for(const g of parts){
-  const phase=T.MathUtils.smoothstep(progress,g.delay,1-(.21-g.delay)*.62)
-  g.position.copy(g.offset).multiplyScalar(phase)
+  const phase=T.MathUtils.smoothstep(progress*2,g.delay,rx1?1:1-(.21-g.delay)*.62)
+  g.position.copy(g.offset).multiplyScalar(spread)
+  if(g.layer)g.position.addScaledVector(g.layer,phase*(1-spread))
 
+  if(rx1)continue
   const travel=7.96*(1-T.MathUtils.smoothstep(extension,.54,1))*(1-phase)
   if(t3){
    if(g.name==='Linkage')g.position.z-=17.4*(1-T.MathUtils.smoothstep(extension,.22,1))*(1-phase)
@@ -570,13 +673,14 @@ function fit(){
  }
  model.quaternion.slerpQuaternions(identity,pose,k)
  model.scale.setScalar(scale)
- model.position.copy(shift).multiplyScalar(scale*k).applyQuaternion(model.quaternion)
- model.position.x+=doorFactor*(t3?-42:34);model.position.z+=doorFactor*26
+ model.position.set(0,rx1?12:-4,-10).lerp(shift,spread).multiplyScalar(scale*k).applyQuaternion(model.quaternion)
+ if(rx1)model.position.y+=doorFactor*14
+ else{model.position.x+=doorFactor*(t3?-42:34);model.position.z+=doorFactor*26}
  dirty=true
 }
 function resize(){if(inspection)inspect(null);prepareLayout();shadowsDirty=true;measure();fit()}
 function spin(v){controls.autoRotate=v;$('#spin').setAttribute('aria-pressed',String(v))}
-const rearView=new T.Vector3(...(t3?[-87,30,-337]:[-36,101,-315])).setLength(355)
+const rearView=new T.Vector3(...(rx1?[-82,-328,-83]:t3?[-87,30,-337]:[-36,101,-315])).setLength(355)
 function reset(){
  if(inspection)inspect(null)
  camera.up.set(0,1,0)
@@ -600,21 +704,23 @@ for(const btn of document.querySelectorAll('#views button')){
 }
 function backControls(){
  main.classList.toggle('back',doorOpen)
- $('#door span').textContent=doorOpen?'合上机背':'打开机背'
+ $('#door span').textContent=rx1?(doorOpen?'合上电池仓':'打开电池仓'):doorOpen?'合上机背':'打开机背'
  measure()
 }
 $('#door').onclick=()=>action('door')
 $('#power').onclick=()=>action('power')
 $('#break').onclick=()=>{
+ if(progress!==targetProgress)return
  if(inspection)inspect(null)
  doorOpen=cellOpen=false
- open=!open
+ targetProgress=targetProgress===1?0:targetProgress+.5
+ open=targetProgress>0
  main.classList.toggle('exploded',open)
  $('#views').hidden=true
  backControls();setView('all')
  cancelShot();$('#status').hidden=true
- $('#break span').textContent=open?'ASSEMBLE':'BREAK'
- $('#break path').setAttribute('d',open?'M3 3l6 6M4 9h5V4m12-1-6 6m5 0h-5V4M3 21l6-6m-5 0h5v5m12 1-6-6m5 0h-5v5':breakIcon)
+ $('#break span').textContent=targetProgress===1?'ASSEMBLE':open?'BREAK':'DISASSEMBLE'
+ $('#break path').setAttribute('d',targetProgress===1?'M3 3l6 6M4 9h5V4m12-1-6 6m5 0h-5V4M3 21l6-6m-5 0h5v5m12 1-6-6m5 0h-5v5':breakIcon)
 
 }
 const modes=['HOLD','闪光','防红眼','自拍','ISO','对焦','曝光补偿']
@@ -632,14 +738,48 @@ const filmGears=[]
 if(t3)model.traverse(o=>{if(o.userData.filmRatio)filmGears.push(o)})
 const gearTrain=t3?['FocusPinion','Reducer1','Reducer2','Reducer3','Reducer4','Reducer5','Reducer6','PulleySpindle'].map(get):[]
 const closing=t3?[0,1,2].map(i=>get('ClosingPetal'+i)):[]
-const vanes=t3?Array.from({length:5},(_,i)=>get('Vane'+i)):[]
-const petals=t3?[0,1,2].map(i=>get('Petal'+i)):[]
+const vanes=Array.from({length:rx1?9:t3?5:0},(_,i)=>get((rx1?'Iris':'Vane')+i))
+const petals=Array.from({length:rx1?5:t3?3:0},(_,i)=>get('Petal'+i))
 const battery={travel:0}
 let flashMode=0,program=true
 if(t3){
  values[6]=Array.from({length:13},(_,i)=>((i-6)/3).toFixed(1)+' EV');selections[6]=6
  values[5]=['AF','0.4 m','0.5 m','0.7 m','1 m','2 m','5 m','∞']
  mode=0;modes[7]='长时间曝光';values[7]=[1,2,4,8,15,30,60,120,180].map(n=>n+' s');selections[7]=0
+}
+const [powerLever,modeDial,compensationDial,controlWheel,rearDial,focusMode,stopDial,macroDial,flashHead,flashLower,flashUpper]=
+ rx1?['PowerLever','ModeDialPivot','CompensationPivot','ControlWheel','RearDial','FocusModePivot','StopDial','MacroDial','FlashHead','FlashLower','FlashUpper'].map(get):[]
+const lampSlides=rx1?parts.flatMap(p=>p.children).filter(o=>o.name.endsWith('Slide')&&o.userData.control==='flash'):[]
+const lidPivots=rx1?['LinerPivot','LockSpringPivot'].map(get):[]
+const knee=rx1&&get('Knee'),spring=rx1&&get('KneeSpring')
+const restKnee=knee&&knee.position.clone()
+const upperY=rx1&&flashUpper.position.y
+const armSquared=rx1&&restKnee.distanceToSquared(flashLower.position)
+function moveFlash(height){
+ const a=flashLower.position,b=flashUpper.position
+ for(const slide of lampSlides)slide.position.y=height
+ b.y=upperY+height-32
+ // Intersection of two equal-radius circles in the side elevation.
+ const dy=b.y-a.y,dz=b.z-a.z
+ const q=-Math.sqrt(armSquared/(dy*dy+dz*dz)-.25)
+ const joint=knee.position
+ joint.y=(a.y+b.y)/2+dz*q
+ joint.z=(a.z+b.z)/2-dy*q
+ spring.position.copy(joint)
+ for(const arm of [flashLower,flashUpper]){
+  const p=arm.position
+  const base=arm===flashUpper?upperY:p.y
+  arm.rotation.x=Math.atan2(joint.z-p.z,joint.y-p.y)-Math.atan2(restKnee.z-p.z,restKnee.y-base)
+ }
+ spring.rotation.x=flashLower.rotation.x
+}
+const rxModes=['P','A','S','M','1','2','3','视频','全景','SCN','AUTO']
+const speeds=['1/30','1/60','1/125','1/250','1/500','1/1000','1/2000']
+let macro=false,popup=false,ev=0,speed=2,focusAngle=0,overlay='',locked=false
+if(rx1){
+ mode=0;stop=3
+ values[4]=['AUTO',100,200,400,800,1600,3200,6400,12800,25600]
+ selections[4]=0;values[5]=['AF','DMF','MF']
 }
 let messageTimeout,job,gesture
 function message(text){
@@ -648,7 +788,59 @@ function message(text){
 }
 function display(){
  $('#power span').textContent=power?'关机':'开机'
- const c=lcd.image.getContext('2d'),value=values[mode][selections[mode]]
+ const c=lcd.image.getContext('2d')
+ if(rx1){
+  c.fillStyle='#101114';c.fillRect(0,0,960,640)
+  if(power){
+   // GIG_5220 and DSC2454: compact inverted badges, narrow readouts,
+   // and a separate dark exposure strip underneath the live view.
+   c.fillStyle='#25272a';c.fillRect(0,0,960,570)
+   c.strokeStyle='#ffffff31';c.lineWidth=2
+   for(let i=1;i<3;i++){
+    c.strokeRect(i*320,0,1,570);c.strokeRect(0,i*190,960,1)
+   }
+   function readout(s,x,y,size=36,color='#fafafa',width=150){
+    c.font='400 '+size+'px "Arial Narrow", Arial, sans-serif'
+    c.fillStyle=color
+    c.fillText(s,x,y,width)
+   }
+   function badge(s,x,y,width){
+    c.fillStyle='#e1e4e9';c.fillRect(x,y,width,34)
+    readout(s,x+4,y+29,31,'#17191c',width-8)
+   }
+   readout(rxModes[mode],24,66,54,'white',99)
+   c.strokeStyle='#f6f6f6';c.lineWidth=3
+   c.strokeRect(132,14,47,31);c.fillStyle='#efefef';c.fillRect(141,20,29,18)
+   readout(String(frames).padStart(3,'0'),188,44,34)
+   badge('3:2',276,12,49);readout('24M RAW+J',333,43,35,'white',171)
+   readout('60i',528,42,34);badge('FH',589,12,48)
+   c.strokeRect(850,15,74,28);c.fillStyle='white';c.fillRect(856,21,54,16);c.fillRect(926,22,5,13)
+   badge(values[5][selections[5]],24,126,68)
+   c.strokeRect(24,184,68,39);readout('[  ]',38,214,33)
+   if(macro)badge('MACRO',35,466,103)
+   if(locked)readout('AEL',820,543)
+   if(popup){
+    c.fillStyle='#fff';c.beginPath()
+    for(const [x,y] of [[41,78],[54,78],[45,91],[58,91],[34,116],[41,99],[31,99]])c.lineTo(x,y)
+    c.fill()
+   }
+   c.strokeStyle=pressed&&selections[5]!==2?'#74e79b':'#e6e6e6';c.lineWidth=3
+   c.strokeRect(427,262,106,69)
+   const active='#ff9344'
+   readout(speeds[speed],70,621,43,mode===2||mode===3?active:'white',142)
+   readout('F'+fStops[stop].toFixed(fStops[stop]<10?1:0),297,621,44,mode===1?active:'white',104)
+   badge(mode===3?'M.M.':'±',470,586,46)
+   readout((ev===0?'±':ev>0?'+':'−')+Math.abs(ev/3).toFixed(1),525,621,42)
+   readout('ISO '+values[4][selections[4]],711,621,39,'white',201)
+   if(overlay){
+    c.fillStyle='#101114ed';c.fillRect(120,208,720,200)
+    c.textAlign='center';c.fillStyle='#ff8e3f';c.fillText(overlay,480,320);c.textAlign='start'
+   }
+  }
+  screen.material.emissive.setScalar(power?.83:0)
+  lcd.needsUpdate=dirty=true;return
+ }
+ const value=values[mode][selections[mode]]
  if(t3){
   c.fillStyle='#96a99c';c.fillRect(0,0,680,230)
   if(power){
@@ -768,7 +960,7 @@ function display(){
  dirty=true
 }
 function changeStop(next){
- stop=(next+4)%4
+ stop=(next+fStops.length)%fStops.length
  shadowsDirty=true
  message('光圈  F'+fStops[stop]);display()
 }
@@ -786,7 +978,9 @@ function select(dir){
 }
 function focusPress(){
  if(!power||open||busy||pressed||doorOpen)return
- pressed=true;focusTime=performance.now()+240;message(selections[5]?'手动对焦 · '+values[5][selections[5]]:'AF · 已锁定对焦')
+ pressed=true;focusTime=performance.now()+240
+ if(rx1)display()
+ message(rx1?(selections[5]===2?'手动对焦':'已锁定对焦'):selections[5]?'手动对焦 · '+values[5][selections[5]]:'AF · 已锁定对焦')
 }
 function cancelShot(){
  clearTimeout(job);pressed=busy=false;flashTime=pressTime=focusTime=0
@@ -807,21 +1001,55 @@ function shoot(){
   }
   lamp.material.emissive.setHex(0)
   pressTime=performance.now()+190
-  if(selections[1]){
+  if(rx1?popup:selections[1]){
    flashTime=performance.now()+175;bulb.material.emissive.setHex(0xffffff).multiplyScalar(6)
    const p=bulb.getWorldPosition(new T.Vector3()).project(camera)
    $('#flare').style.background='radial-gradient(circle at '+(p.x+1)*50+'% '+(1-p.y)*50+'%,#fff 1%,#fff9 10%,#fff0 37%)'
    $('#flare').hidden=false
   }
   if(t3)filmTravel+=38
-  frames++;message('已曝光  '+String(frames).padStart(2,'0')+' / 36 · '+(t3&&program?'P':'F'+fStops[stop])+' · '+(t3?flashModes[flashMode]:values[1][selections[1]]))
+  frames++;message(rx1?'已拍摄 '+frames+' 张 · F'+fStops[stop]+' · '+speeds[speed]+' s':'已曝光  '+String(frames).padStart(2,'0')+' / 36 · '+(t3&&program?'P':'F'+fStops[stop])+' · '+(t3?flashModes[flashMode]:values[1][selections[1]]))
   selections[3]=0;display()
-  job=setTimeout(()=>{busy=false;if(frames>=36){filmTravel=frames=0;display()}},450)
+  job=setTimeout(()=>{busy=false;if(!rx1&&frames>=36){filmTravel=frames=0;display()}},450)
  }
  expose()
 }
 function action(id,dir=1){
  if(open||progress)return
+ if(rx1){
+  overlay=''
+  if(id==='battery'||id==='door'){
+   cancelShot();doorOpen=!doorOpen
+   if(doorOpen)power=false
+   backControls();reset()
+   message(doorOpen?'电池仓打开 · 已断电':'电池仓已锁定')
+  }else if(doorOpen){message('请先合上电池仓');return}
+  else if(id==='power'){cancelShot();power=!power;message(power?'已开机':'已关机')}
+  else if(id==='flash'){popup=!popup;message(popup?'闪光灯已弹起':'闪光灯已收起')}
+  else if(!power){message('已关机 · 请先打开电源');return}
+  else if(busy)return
+  else switch(id){
+   case 'shutter':shoot();break
+   case 'dial':mode=(mode+dir+rxModes.length)%rxModes.length;dialAngle+=dir*2*Math.PI/rxModes.length;message('拍摄模式 · '+rxModes[mode]);break
+   case 'ev':ev=T.MathUtils.clamp(ev+dir,-9,9);message('曝光补偿 · '+(ev/3).toFixed(1)+' EV');break
+   case 'speed':speed=(speed+dir+speeds.length)%speeds.length;message('快门 · '+speeds[speed]+' s');break
+   case 'aperture':changeStop(stop+dir);return
+   case 'macro':macro=!macro;message(macro?'微距 · 0.2 – 0.35 m':'标准 · 0.3 m – ∞');break
+   case 'af':selections[5]=(selections[5]+dir+3)%3;message('对焦 · '+values[5][selections[5]]);break
+   case 'focus':
+    if(!selections[5]){message('请先将拨盘切换到 DMF 或 MF');break}
+    focusAngle+=dir*.23;message(values[5][selections[5]]+' · 手动对焦');break
+   case 'ael':locked=!locked;message(locked?'曝光已锁定':'曝光锁定解除');break
+   case 'iso':case 'selector':selections[4]=(selections[4]+dir+values[4].length)%values[4].length;message('ISO · '+values[4][selections[4]]);break
+   case 'mode':overlay='Fn     ISO '+values[4][selections[4]]+'     '+values[5][selections[5]];break
+   case 'menu':overlay='MENU    /    3:2    24M    RAW + JPEG';break
+   case 'play':overlay=frames?'DSC '+String(frames).padStart(5,'0'):'暂无影像';break
+   case 'delete':if(frames)frames--;message('剩余 '+frames+' 张');break
+   case 'ok':message('返回拍摄画面');break
+   case 'movie':overlay='MOVIE    /    AVCHD';break
+  }
+  display();return
+ }
  if(id==='door'||id==='battery'){
   if(camera.position.distanceTo(controls.target)<350){camera.position.setLength(355);fit()}
   cancelShot()
@@ -909,6 +1137,7 @@ function updateCursor(e){
 function finishGesture(e){
  if(!gesture||gesture.pointer!==e.pointerId)return
  const {id,moved,travel}=gesture;gesture=null;controls.enabled=true;pressed=false
+ if(rx1&&id==='shutter')display()
  if(e.type==='pointerup'&&(!moved||travel>=.8))action(id)
 }
 canvas.addEventListener('pointerdown',e=>{
@@ -917,9 +1146,9 @@ canvas.addEventListener('pointerdown',e=>{
  if(!id)return
  spin(false);controls.enabled=false
  gesture={id,x:e.clientX,y:e.clientY,pointer:e.pointerId,moved:false}
- if(id==='door'&&!doorOpen){
+ if((id==='door'||rx1&&id==='battery')&&!doorOpen){
   const a=latch.localToWorld(new T.Vector3()).project(camera)
-  const b=latch.localToWorld(new T.Vector3(0,-latchTravel,0)).project(camera)
+  const b=latch.localToWorld(rx1?new T.Vector3(latchTravel,0,0):new T.Vector3(0,-latchTravel,0)).project(camera)
   gesture.axis=new T.Vector2((b.x-a.x)*w/2,(a.y-b.y)*h/2)
  }
  canvas.setPointerCapture(e.pointerId)
@@ -933,15 +1162,16 @@ canvas.onpointermove=e=>{
   const axis=gesture.axis
   gesture.travel=T.MathUtils.clamp((dx*axis.x+dy*axis.y)/Math.max(1,axis.lengthSq()),0,1)
   if(Math.hypot(dx,dy)>5)gesture.moved=true
-  latch.position.y=latchRest-latchTravel*gesture.travel
+  if(rx1)latch.position.x=latchRest+latchTravel*gesture.travel
+  else latch.position.y=latchRest-latchTravel*gesture.travel
   shadowsDirty=dirty=true
   return
  }
- if(!['aperture','dial','selector'].includes(id)){
+ if(!['aperture','dial','selector','ev','focus','speed','af','macro'].includes(id)){
   if(Math.hypot(dx,dy)>16){gesture.moved=true;pressed=false}return
  }
  let delta=Math.abs(dx)>Math.abs(dy)?dx:dy
- if(!t3&&id==='selector'){
+ if(!t3&&!rx1&&id==='selector'){
   const a=slider.localToWorld(new T.Vector3()).project(camera)
   const b=slider.localToWorld(new T.Vector3(1,0,0)).project(camera)
   const axis=new T.Vector2((b.x-a.x)*w,(a.y-b.y)*h).normalize()
@@ -949,7 +1179,7 @@ canvas.onpointermove=e=>{
  }
  if(Math.abs(delta)<(id==='selector'?10:21))return
  const dir=Math.sign(delta)
- if(id==='aperture'&&power&&!busy)changeStop(T.MathUtils.clamp(stop+dir,0,3))
+ if(id==='aperture'&&power&&!busy)changeStop(T.MathUtils.clamp(stop+dir,0,fStops.length-1))
  else action(id,dir)
  Object.assign(gesture,{x:e.clientX,y:e.clientY,moved:true})
 }
@@ -962,7 +1192,7 @@ canvas.onclick=e=>{
  if(inspection||part)inspect(inspection?null:part)
 }
 window.addEventListener('keydown',e=>{
- if(e.repeat||['SELECT','BUTTON'].includes(e.target.tagName))return
+ if(e.repeat||e.target.tagName==='BUTTON')return
  if(e.code==='Space'){e.preventDefault();action('shutter')}
  if(e.key==='ArrowRight'||e.key==='ArrowLeft')action('selector',e.key==='ArrowRight'?1:-1)
 },{signal})
@@ -977,6 +1207,39 @@ function mechanisms(t,dt){
   shadowsDirty=true
   obj[key]=Math.abs(obj[key]-target)<.0008?target:T.MathUtils.damp(obj[key],target,speed,dt)
   dirty=true
+ }
+ if(rx1){
+  if(swing!==Number(doorOpen)){
+   swing=T.MathUtils.clamp(swing+(doorOpen?1:-1)*dt/.9,0,1)
+   doorHinge.rotation.z=1.72*T.MathUtils.smoothstep(swing,.16,1)
+   for(const pivot of lidPivots)pivot.rotation.z=doorHinge.rotation.z
+   shadowsDirty=true;fit()
+  }
+  if(!gesture?.axis)move(latch.position,'x',latchRest+(doorOpen?latchTravel:0))
+  move(powerLever.rotation,'y',power?0:T.MathUtils.degToRad(28))
+  move(modeDial.rotation,'y',dialAngle)
+  move(compensationDial.rotation,'y',T.MathUtils.degToRad(ev*16))
+  move(controlWheel.rotation,'z',selections[4]*.22)
+  move(rearDial.rotation,'y',speed*.21)
+  move(focusMode.rotation,'z',focusMode.userData.stops[selections[5]])
+  move(stopDial.rotation,'z',(stop-3)*.185)
+  move(macroDial.rotation,'z',macro?.57:0)
+  move(focusRing.rotation,'z',focusAngle)
+  move(flashHead.position,'y',popup&&!open?50:32,12)
+  moveFlash(flashHead.position.y)
+  move(shutter.position,'y',t<pressTime?-.69:pressed?-.31:0,42)
+  // Illustrative focus travel, with one revolution per modelled screw pitch.
+  const focusTravel=open?0:selections[5]!==2&&(pressed||t<focusTime)?1:Math.tanh(focusAngle)
+  for(const [i,{moving,rest,shaft}] of focusDrives.entries()){
+   move(moving[0].position,'z',rest[0]+focusTravel*(i?-.12:.15))
+   const dz=moving[0].position.z-rest[0]
+   for(let j=1;j<moving.length;j++)moving[j].position.z=rest[j]+dz
+   shaft.rotation.z=-dz*2*Math.PI*15/18.1
+  }
+  for(const v of vanes)move(v.rotation,'z',.6*(1-2/fStops[stop]))
+  for(const v of petals)move(v.rotation,'z',t<pressTime?.75:-.17,55)
+  if(flashTime&&t>flashTime){flashTime=0;bulb.material.emissive.setScalar(1.24);$('#flare').hidden=true;dirty=true}
+  return
  }
  if(swing!==Number(doorOpen)){
   swing=T.MathUtils.clamp(swing+(doorOpen?1:-1)*dt/1.12,0,1)
@@ -1076,20 +1339,25 @@ dispose=()=>{
  clearTimeout(messageTimeout);cancelShot()
  main.classList.remove('back','exploded','optical','macro')
  $('#views').hidden=$('#status').hidden=true
- $('#break span').textContent='BREAK'
+ $('#break span').textContent='DISASSEMBLE'
  $('#break path').setAttribute('d',breakIcon)
  canvas.style.cursor=''
- new Set([...resources.values(),screen.material,skin,backPane.material,lcdCover.material,...lensGlass.map(g=>g.children[0].material)]).forEach(m=>m.dispose())
+ new Set([...resources.values(),screen.material,skin,backPane?.material,lcdCover?.material,...lensGlass.map(g=>g.children[0].material)]).forEach(m=>m?.dispose())
  surface.dispose();lcd.dispose();screen.geometry.dispose()
 }
 function frame(t){
  if(signal.aborted)return
  const dt=last?(t-last)/1000:1/60;last=t
- if(progress!==Number(open)&&!swing){progress=T.MathUtils.clamp(progress+(open?1:-1)*dt/1.44,0,1);shadowsDirty=progress===Number(open);fit()}
+ if(progress!==targetProgress&&!swing){
+  const stepTime=Math.min(.1,dt)
+  progress=open?Math.min(targetProgress,progress+stepTime/2.2):Math.max(0,progress-stepTime/1.44)
+  shadowsDirty=progress===targetProgress
+  fit()
+ }
  mechanisms(t,dt)
  controls.update(Math.min(.1,dt))
  if(dirty){
-  const moving=progress>0&&progress<1||detail>0&&detail<1||swing>0&&swing<1||extension>0&&extension<1
+  const moving=progress!==targetProgress||detail>0&&detail<1||swing>0&&swing<1||extension>0&&extension<1
   renderer.shadowMap.enabled=innerWidth>750&&!moving
   if(shadowsDirty&&!moving){renderer.shadowMap.needsUpdate=true;shadowsDirty=false}
   visibility()
