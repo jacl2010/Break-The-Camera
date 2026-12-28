@@ -71,46 +71,82 @@ const specs={
 const homes={tc1:new T.Vector3(75,86,337).setLength(355),t3:new T.Vector3(149,110,313).setLength(355)}
 const models={}
 
-renderer.setSize(184,136)
-camera.aspect=184/136;camera.fov=14;camera.updateProjectionMatrix()
-await Promise.all(['tc1','t3'].map(async id=>{
- const el=$(id==='t3'?'#asset-t3':'#asset')
- const packed=Uint8Array.fromBase64?Uint8Array.fromBase64(el.textContent):decode64(el.textContent)
- el.textContent=''
- const stream=new Blob([packed]).stream().pipeThrough(new DecompressionStream('gzip'))
- const {scene:asset}=await new GLTFLoader().parseAsync(await new Response(stream).arrayBuffer(),'')
- const model=models[id]=asset.getObjectByName(id.toUpperCase())
- camera.position.copy(homes[id]);camera.lookAt(0,0,0)
- model.scale.setScalar(1);scene.add(model)
- renderer.render(scene,camera)
- $('#'+id+' img').src=canvas.toDataURL('image/webp')
- scene.remove(model)
-}))
+const loading=$('#loading'),loadingText=$('#loading span'),loadingProgress=$('#loading progress')
+const afterPaint=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
+const assets=(async()=>{
+ await afterPaint()
+ renderer.setSize(184,136)
+ camera.aspect=184/136;camera.fov=14;camera.updateProjectionMatrix()
+ let completed=0
+ await Promise.all(['tc1','t3'].map(async id=>{
+  const el=$(id==='t3'?'#asset-t3':'#asset')
+  const packed=Uint8Array.fromBase64?Uint8Array.fromBase64(el.textContent):decode64(el.textContent)
+  el.textContent=''
+  const stream=new Blob([packed]).stream().pipeThrough(new DecompressionStream('gzip'))
+  const {scene:asset}=await new GLTFLoader().parseAsync(await new Response(stream).arrayBuffer(),'')
+  const model=models[id]=asset.getObjectByName(id.toUpperCase())
+  camera.position.copy(homes.t3);camera.lookAt(0,0,0)
+  model.scale.setScalar(1);scene.add(model)
+  renderer.render(scene,camera)
+  $('#'+id+' img').src=canvas.toDataURL('image/webp')
+  scene.remove(model)
+  loadingProgress.value=++completed*30
+ }))
+})()
 const breakIcon=$('#break path').getAttribute('d')
-let active,dispose,exhibitActive
-function selectModel(){
+let active,dispose,exhibitActive,selection=0
+async function selectModel(){
  const id=location.hash==='#t3'?'t3':'tc1'
  if(active===id){exhibitActive();return}
+ const request=++selection
+ main.classList.add('loading')
+ loading.hidden=loadingProgress.hidden=false
+ loadingProgress.value=Object.keys(models).length*30
+ canvas.setAttribute('aria-busy','true')
  dispose?.()
- active=id
- const item=$('#'+id)
+ active=dispose=null
+ const item=$('#'+id),name=item.textContent.trim()
+ loadingText.textContent='正在加载 '+name+'…'
  collection.querySelector('[aria-current]')?.removeAttribute('aria-current')
  item.setAttribute('aria-current','true')
  collection.scrollLeft=item.offsetLeft-collection.offsetLeft+(item.offsetWidth-collection.clientWidth)/2
- document.title=item.textContent+' · Break The Camera 相机博物馆'
- canvas.setAttribute('aria-label',item.textContent+' 交互模型')
+ document.title=name+' · Break The Camera 相机博物馆'
+ canvas.setAttribute('aria-label',name+' 交互模型')
  specNodes.forEach((el,i)=>el.innerHTML=specs[id][i])
- show(id)
+ try{
+  await Promise.all([assets,afterPaint()])
+  if(request!==selection)return
+  loadingProgress.value=85
+  await afterPaint()
+  if(request!==selection)return
+  show(id,()=>{
+   loadingProgress.value=100
+   requestAnimationFrame(()=>{
+    if(request!==selection)return
+    loading.hidden=true
+    main.classList.remove('loading')
+    canvas.setAttribute('aria-busy','false')
+   })
+  })
+  active=id
+ }catch(error){
+  if(request!==selection)return
+  console.error(error)
+  loadingText.textContent='模型加载失败，请重试'
+  loadingProgress.hidden=true
+  canvas.setAttribute('aria-busy','false')
+ }
 }
 collection.onclick=e=>{
  const item=e.target.closest('button')
  if(!item)return
- if(active===item.id)exhibitActive()
+ const id=location.hash==='#t3'?'t3':'tc1'
+ if(id===item.id){if(active===id)exhibitActive();else if(loadingProgress.hidden)selectModel()}
  else location.hash=item.id
 }
 window.addEventListener('hashchange',selectModel)
 selectModel()
-function show(id){
+function show(id,onFirstRender){
 const t3=id==='t3',model=models[id].clone(),home=homes[id]
 const events=new AbortController(),{signal}=events
 const resources=new Map()
@@ -127,6 +163,8 @@ const get=name=>model.getObjectByName(name)
 const parts=model.children
 const [hinge,latch,doorHinge,diskCell,cover,lever,dial,release,slider,shutter,diopter]=
  ['Hinge','Latch','BatteryHinge','Cell','Cover','Lever','Dial','Release','Slider','Shutter','Diopter'].map(get)
+// Keep the TC-1 guide rail under the thumb rest across its full travel.
+if(!t3)get('Selector_Steel').scale.x=.8
 const latchRest=latch.position.y,latchTravel=latch.userData.stroke
 const rearPivots=parts.flatMap(p=>p.children).filter(o=>o.userData.control==='door'&&o.name.endsWith('Pivot'))
 const lockPivot=get('BatteryLockPivot')
@@ -362,15 +400,12 @@ const [lx,ly]=t3?[-3.05,-6.55]:[-.5,-1.6]
 const viewQ=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().lookAt(home,new T.Vector3(),camera.up))
 const lensBase=new Set('Chassis PCB ControlFlex Carrier Actuator Linkage FilmGate'.split(' '))
 const mechanism=new Set('Chassis BatteryCradle FilmGate GuideRails LightTunnel RewindFork DXContacts LatchReceiver HingePin FinderHousing FinderObjective PrismClip PrismHood FinderBridge FinderFlex Sprocket Takeup DriveMotor PCB FPC ControllerPCB RearPCB DisplayRibbon Wiring ControlFlex Carrier Helix Linkage Actuator Shield Transport BearingPlate AFMask AFCondenser0 AFCondenser1 Rangefinder Finder ReturnPrism FinderFrame FlashModule Xenon FlashPCB Capacitor Encoder ReleaseContact LensMount'.split(' '))
-$('#circuits').hidden=$('#transport').hidden=!t3
 const fixedLeg=get('FlexLeg0'),movingLeg=get('FlexLeg1')
-const shutterGroup=parts.filter(p=>p.name==='Leaf'||p.userData.system==='shutter')
 if(t3)for(const p of parts)if(p.userData.system&&p.userData.system!=='shutter')mechanism.add(p.name)
-$('#wellView').textContent=t3?'片仓特写':'片仓仰视'
 if(t3)lensBase.add('LensMotor')
 if(t3)for(const name of ['ShutterFlex','BarrierDrive','Assist','Meter','ModeDial','ControlDeck','Eyepiece','CartridgeSpring'])mechanism.add(name)
 const identity=new T.Quaternion(),pose=new T.Quaternion(),shift=new T.Vector3()
-let view='all',closeStudy=false,bare=false,portrait=false,unit=1
+let view='all',bare=false,portrait=false,unit=1
 for(const p of parts){
  p.center=new T.Box3().setFromObject(p,true).getCenter(new T.Vector3())
  p.optic=p.userData.lensStation!==undefined
@@ -380,30 +415,19 @@ for(const p of parts){
 }
 function prepareLayout(){
  portrait=innerHeight>innerWidth*1.23
- main.classList.toggle('vertical',portrait)
- const circuits=view==='circuits'
- const transport=view==='transport',bottom=view==='bottom'
- bare=bottom||transport||circuits||view==='bareFront'||view==='bareBack'
+ bare=view==='bareFront'||view==='bareBack'
  const lens=view==='optics',core=view==='mechanics'
  main.classList.toggle('optical',lens)
- const direction=bottom?new T.Vector3(0,-1,.29):closeStudy?circuits?new T.Vector3(.04,1,.44):new T.Vector3(-.24,.21,1):transport?new T.Vector3(.17,-.39,1):circuits?new T.Vector3(-.14,.87,1):bare?new T.Vector3(.025,.055,view==='bareFront'?1:-1):lens?new T.Vector3(1,.064,.365):core?new T.Vector3(.46,.52,1):new T.Vector3(1,.54,.71)
+ const direction=bare?new T.Vector3(.025,.055,view==='bareFront'?1:-1):lens?new T.Vector3(1,.064,.365):core?new T.Vector3(.46,.52,1):new T.Vector3(1,.54,.71)
  pose.copy(viewQ)
  if(portrait&&lens)pose.multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0,0,1),-Math.PI/2))
  pose.multiply(new T.Quaternion().setFromRotationMatrix(new T.Matrix4().lookAt(direction,new T.Vector3(),camera.up)).invert())
  shift.set(-lx,lens?-ly:core&&t3?-14:core||bare?0:-3,bare?0:lens?(t3?-81:-75):core?-6:-18)
  // Center the longer T3 stack with its bottom cover below the gear train.
  if(t3&&view==='all')shift.y=8
- if(bottom)shift.set(0,28,0)
- if(closeStudy)shift.set(...(circuits?[1,-15,0]:[-5.6,6.55,-9]))
  for(const p of parts){
   if(bare){
-   const group=p.userData.system
-   if(bottom)p.inView=group==='bottom'||p.name==='TripodSocket'||p.name==='RewindFork'
-   else if(closeStudy&&circuits)p.inView=['PCB','ShutterFlex'].includes(p.name)
-   else if(closeStudy)p.inView=p.optic||(group==='focus'&&p.name!=='Linkage')
-   else if(transport)p.inView=['transport','focus','bottom'].includes(group)||['Takeup','Sprocket','RewindFork','TripodSocket'].includes(p.name)
-   else if(circuits)p.inView=shutterGroup.includes(p)||['DXContacts','DriveMotor','MotorFlex','LensMotor'].includes(p.name)||group==='electrical'||!!p.userData.estimated&&!['transport','focus','sensors'].includes(group)
-   else p.inView=mechanism.has(p.name)||p.optic
+   p.inView=mechanism.has(p.name)||p.optic
    p.offset.set(0,0,0)
    continue
   }
@@ -421,18 +445,12 @@ const line=new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(lx,ly,
 line.computeLineDistances();scene.add(line)
 function guides(){
  $('#views').hidden=!open||progress!==1
- $('#sectionButton').hidden=view!=='optics'||!open||progress!==1||!!inspection
- const study=['circuits','transport','bottom'].includes(view)
- $('#demo').hidden=!study||progress!==1||!open||!!inspection
- $('#studyNote').hidden=$('#studyTools').hidden=$('#demo').hidden
- if(closeStudy&&view==='circuits')$('#demo').hidden=true
  line.visible=view==='optics'&&progress===1&&!inspection
  line.quaternion.copy(model.quaternion)
  line.scale.copy(model.scale);line.position.copy(model.position)
 }
 const exterior=new Set(['Crown','Base','Fascia','Chassis','Rear','DialAssembly','BatteryLock','TripodSocket','RewindKey','CornerCap','BackWindow','HingePin','DiopterWheel','AFGlass','AFMask','AFCondenser0','AFCondenser1','Rangefinder','VFGlass','Grip','LampBezel','Diffuser','ShutterCap','AFKey','SlideKey','LCDPanel','RearKeys','Eyepiece','BatteryDoor'])
 function visibility(){
- if(t3)fixedLeg.visible=movingLeg.visible=!!inspection||!closeStudy||view!=='circuits'
  const reveal=t3||progress>0||hinge.rotation.y>.001||doorHinge.rotation.x>.001||doorOpen||cellOpen
  for(const p of parts){
   p.visible=inspection?p===inspection:progress===1?p.inView:reveal||p.optic||exterior.has(p.name)||(p.name==='Shield'&&extension<1)
@@ -491,11 +509,14 @@ function inspect(part){
  controls.update();fit()
 }
 const shadow=document.createElement('div')
+shadow.className='contact-shadow'
 shadow.style.cssText='position:absolute;left:50%;transform:translate(-50%,-50%);background:radial-gradient(ellipse,#362d2342,transparent 69%);pointer-events:none'
 canvas.before(shadow)
 let shadowsDirty=true,open=false,progress=0,dirty=true,last=0
-let w,h,cx,cy,bodyScale
+const header=$('header')
+let w,h,cx,cy,bodyScale,headerHeight
 function measure(){
+ headerHeight=header.offsetHeight
  w=main.clientWidth
  h=main.matches('.exploded,.back')?innerHeight:Math.min(main.clientHeight,stage.offsetTop+stage.offsetHeight+132)
  cx=stage.offsetLeft+stage.offsetWidth/2
@@ -507,18 +528,19 @@ function fit(){
  const k=progress*progress*(3-2*progress)
  const doorFactor=T.MathUtils.smoothstep(Math.abs(hinge.rotation.y),0,doorAngle)
 
- const openScale=Math.min(w/221,h/128)
- const [wide,high]=view==='bottom'?[110,46]:closeStudy?(view==='circuits'?[46,36]:[71,65]):view==='transport'?[106,84]:bare?[124,82]:view==='all'?(t3?[395,286]:[365,254]):view==='optics'?(t3?[229,96]:[211,90]):(t3?[278,214]:[274,159])
+ const openScale=Math.min(w/221,(h-headerHeight)/128)
+ const [wide,high]=bare?[124,82]:view==='all'?(t3?[395,286]:[365,254]):view==='optics'?(t3?[229,96]:[211,90]):(t3?[278,214]:[274,159])
  const vertical=portrait&&view==='optics'
- const available=Math.max(120,h-(h<620?102:w<850?262:201))
+ const top=headerHeight+60,bottom=h<620?58:Math.max(76,h*.08+50)
+ const available=Math.max(100,h-top-bottom)
  const explodedScale=vertical?Math.min(w/high,available/wide):Math.min(w/wide,available/high)
  // Longer effective focal length in break mode keeps parallel assemblies readable.
  const scale=1-.51*k
  unit=T.MathUtils.lerp(T.MathUtils.lerp(bodyScale,openScale,doorFactor),explodedScale,k)/scale
  const centered=Math.max(k,doorFactor)
- const middle=T.MathUtils.lerp(cy,h*(.476-.026*doorFactor),centered)
+ const middle=T.MathUtils.lerp(cy,k>0?(h+top-bottom)/2:(h+headerHeight)/2,centered)
  const center=T.MathUtils.lerp(cx,w/2,centered)
- shadow.style.left=center+'px' 
+ shadow.style.left=center+'px'
  camera.aspect=w/h;camera.fov=T.MathUtils.radToDeg(2*Math.atan(h/(2*unit*355)))
  camera.setViewOffset(w,h,w/2-center,h/2-middle,w,h)
  const magnification=355/camera.position.distanceTo(controls.target)
@@ -554,83 +576,22 @@ function fit(){
 }
 function resize(){if(inspection)inspect(null);prepareLayout();shadowsDirty=true;measure();fit()}
 function spin(v){controls.autoRotate=v;$('#spin').setAttribute('aria-pressed',String(v))}
-// Use the meridians exported with each actual glass mesh. The scale is
-// shared across the two axes and cemented pairs meet without an air gap.
-const sectionDialog=$('#sectionDialog')
-$('#sectionButton').onclick=()=>{
- spin(false)
- const svg=$('#meridian')
- svg.replaceChildren()
- const el=(tag,attrs,text)=>{
-  const o=document.createElementNS(svg.namespaceURI,tag)
-  for(const [k,v] of Object.entries(attrs))o.setAttribute(k,v)
-  if(text)o.textContent=text
-  svg.appendChild(o)
- }
- const pt=(z,r)=>t3?[320+r*21,275+(22-z)*21]:[325+(9.5-z)*25,270-r*25]
- const line=(z,r,z2,r2,color,width,dash='')=>{
-  const [x1,y1]=pt(z,r),[x2,y2]=pt(z2,r2)
-  el('line',{x1,y1,x2,y2,stroke:color,'stroke-width':width,'stroke-dasharray':dash})
- }
- const label=(x,y,s,fill='#374856')=>el('text',{x,y,fill,'font-size':16,'text-anchor':'middle'},s)
- for(const [i,glass] of lensGlass.entries()){
-  const data=glass.userData.section,points=[]
-  for(let j=0;j<data.length;j+=2)points.push([data[j],data[j+1]])
-  const reflect=a=>a.map(([z,r])=>[z,-r]).reverse()
-  const path=a=>a.map(([z,r])=>pt(z,r).join(',')).join(' ')
-  el('polygon',{points:path([...points,...reflect(points)]),stroke:'#253f51','stroke-width':1.7,'stroke-linejoin':'round',fill:(t3?['#a4e6ef','#beecf7','#98dce9','#79c8dd','#a4e6ef','#79c8dd']:['#dbeaf7','#c5e1f6','#b5d8ef','#a5cfe9','#c5e1f6'])[i]})
-  for(const side of glass.userData.aspheres||[]){
-   const a=side?points.slice(-33):points.slice(0,33)
-   el('polyline',{points:path(side?[...a,...reflect(a)]:[...reflect(a),...a]),fill:'none',stroke:'#d5582a','stroke-width':3})
-  }
-  const z=(points[0][0]+points.at(-1)[0])/2
-  const [sx,sy]=pt(z,t3?-8.72:9)
-  label(sx,sy+5,'G'+(i+1))
- }
- line(t3?32:20,0,t3?12:-1,0,'#466476',1.2,'10 4 2 4')
- for(const z of t3?[19.5,19.95,20.34]:[10.48,10.17]){
-  for(const sign of [-1,1])line(z,sign*(t3?1.9:1.42),z,sign*(t3?5.76:5.3),'#be3e2e',t3?4.8:3.8)
- }
- label(t3?320:65,t3?45:250,t3?'入光 ↓':'入光 →')
- if(t3){label(529,324,'光圈与快门','#be3e2e');label(320,510,'胶片侧')}
- else{label(576,250,'胶片侧');label(305,450,'光圈 / 快门','#be3e2e')}
- $('#sectionTitle').textContent=t3?'Sonnar T✻ 35 mm F2.8':'G-ROKKOR 28 mm F3.5'
- $('#sectionInfo').textContent=t3?'4 组 6 片 · G3–G4、G5–G6 共用胶合面':'5 组 5 片 · 橙色标示 G3 双面和 G4 后侧非球面'
- sectionDialog.showModal()
-}
 const rearView=new T.Vector3(...(t3?[-87,30,-337]:[-36,101,-315])).setLength(355)
-const rearDetails=[$('#corner'),$('#wellView'),$('#padView')]
-for(const btn of rearDetails)btn.dataset.label=btn.textContent
 function reset(){
- for(const btn of rearDetails){
-  btn.setAttribute('aria-pressed','false')
-  btn.textContent=btn.dataset.label
- }
  if(inspection)inspect(null)
  camera.up.set(0,1,0)
  spin(false);camera.position.copy(doorOpen?rearView:home);camera.zoom=1;controls.target.set(0,0,0);controls.update();fit()}
 controls.addEventListener('change',fit)
-controls.addEventListener('start',()=>{spin(false);tip.hidden=true})
+controls.addEventListener('start',()=>spin(false))
 window.addEventListener('resize',resize,{signal})
 $('#reset').onclick=reset
 $('#spin').onclick=()=>spin(!controls.autoRotate)
-const tip=$('output'),ray=new T.Raycaster()
-const focusStudy=$('#focusStudy'),bottomStudy=$('#bottomStudy')
-bottomStudy.onclick=()=>setView(view==='bottom'?'transport':'bottom')
-focusStudy.onclick=()=>setView(view,!closeStudy)
-function setView(id,close=false){
+const ray=new T.Raycaster()
+function setView(id){
  if(inspection)inspect(null)
- demoStart=null;demo.disabled=false
- view=id;closeStudy=close
- const bottom=view==='bottom'
- bottomStudy.hidden=!bottom&&(view!=='transport'||close)
- bottomStudy.textContent=bottom?'返回传动全景':'底部传动'
- focusStudy.hidden=bottom
- focusStudy.textContent=close?'返回全景':view==='transport'?'镜筒轮系特写':'主板特写'
- demo.textContent=bottom?'演示过片':close?'演示镜筒驱动':view==='transport'?'联动演示':'演示伸缩、快门与过片'
- $('#studyNote').textContent=bottom?'底部拆机实拍复原 · 齿数、传动比与隐藏连接推定':close?(view==='circuits'?'拆机图 18 / 29 · 封装外形可见，型号未核实':'左上为镜头组马达 · 右下带轮与齿轮的连接路径推定'):view==='transport'?'镜头组与底部传动马达 · 齿数和传动比推定':'主板与线束据拆机图 · 芯片型号与隐藏走线未核实'
- for(const btn of document.querySelectorAll('#views button'))btn.setAttribute('aria-pressed',btn.id===(bottom?'transport':id))
- tip.hidden=true;shadowsDirty=true
+ view=id
+ for(const btn of document.querySelectorAll('#views button'))btn.setAttribute('aria-pressed',btn.id===id)
+ shadowsDirty=true
  prepareLayout();reset()
 }
 for(const btn of document.querySelectorAll('#views button')){
@@ -639,49 +600,23 @@ for(const btn of document.querySelectorAll('#views button')){
 }
 function backControls(){
  main.classList.toggle('back',doorOpen)
- $('#backTools').classList.toggle('open',doorOpen)
+ $('#door span').textContent=doorOpen?'合上机背':'打开机背'
  measure()
- for(const btn of rearDetails)btn.hidden=!doorOpen
- $('#door').textContent=doorOpen?'合上机背':'打开机背'
-}
-function closeUp(x,y,z,dx,dy,dz,distance){
- spin(false)
- controls.target.set(x,y,z)
- camera.position.set(dx,dy,dz).setLength(distance).add(controls.target)
- controls.update();fit()
-}
-for(const btn of rearDetails)btn.onclick=()=>{
- const active=btn.getAttribute('aria-pressed')==='true'
- reset()
- if(active)return
- btn.setAttribute('aria-pressed','true')
- btn.textContent='机背全景'
- if(t3){
-  if(btn.id==='corner')closeUp(3,-5,11,.37,.24,-1,181)
-  else if(btn.id==='wellView')closeUp(-69,-6,21,-.12,.085,-1,181)
-  else closeUp(42,-5,-13,-.68,.1,-1,177)
- }else if(btn.id==='corner')closeUp(-10,0,26,-.30,.34,-1,188)
- else if(btn.id==='wellView'){
-  camera.up.set(.049,.999,0)
-  closeUp(5,3.2,26,-.186,-.194,-1,192)
- }
- else closeUp(-55,-2,-4,.76,.28,-1,182)
 }
 $('#door').onclick=()=>action('door')
+$('#power').onclick=()=>action('power')
 $('#break').onclick=()=>{
  if(inspection)inspect(null)
  doorOpen=cellOpen=false
  open=!open
  main.classList.toggle('exploded',open)
- $('#views').hidden=true;$('#backTools').hidden=open
+ $('#views').hidden=true
  backControls();setView('all')
- tip.hidden=true;cancelShot();$('#status').hidden=true
+ cancelShot();$('#status').hidden=true
  $('#break span').textContent=open?'ASSEMBLE':'BREAK'
  $('#break path').setAttribute('d',open?'M3 3l6 6M4 9h5V4m12-1-6 6m5 0h-5V4M3 21l6-6m-5 0h5v5m12 1-6-6m5 0h-5v5':breakIcon)
 
 }
-const names={diopter:'屈光度调节',door:'机背锁扣 · 打开或关闭后盖',battery:'电池盖 · 打开或关闭电池仓',rewind:'手动回卷',shutter:'快门 · 按住对焦，松开拍摄',aperture:'光圈环 · 点击或左右拖动',selector:'选择拨杆 · 左右拖动',dial:'功能拨盘 · 点击或拖动换档',release:'拨盘解锁',lamp:'防红眼灯',flash:'闪光模式',af:'恢复自动对焦',light:'顶屏背光',power:'电源',spot:'点测光'}
-if(t3)Object.assign(names,{dial:'电源与光圈 · 点击或拖动换挡',power:'电源 · 开关镜头',mode:'模式选择',selector:'模式调节轮 · 点击或拖动',af:'AFL · 对焦锁定',battery:'旋锁电池盖 · 打开或关闭电池仓'})
 const modes=['HOLD','闪光','防红眼','自拍','ISO','对焦','曝光补偿']
 const values=[['锁定'],['禁闪','强制闪光','夜景人像'],['关闭','开启'],['关闭','2 s','10 s'],[25,50,100,200,400,800,1600,3200],['AF','0.45 m','0.6 m','1 m','2 m','5 m','∞'],Array.from({length:17},(_,i)=>((i-8)/2>0?'+':'')+(i-8)/2+' EV')]
 const selections=[0,0,0,0,4,0,8]
@@ -691,10 +626,7 @@ const flashModes=['自动闪光','防红眼自动闪光','禁闪','强制闪光'
 const barrier=t3?[0,1,2,3].map(i=>get('Barrier'+i)):[]
 const trap=get('LightTrap'),rearSleeve=get('RearSleeve'),leafStation=get('Leaf'),driveRing=get('DriveRing'),drum=get('Drum'),fork=get('ForkShaft')
 const flexEnd=movingLeg?.position.z
-let filmTravel=0,demoStart=null
-const demo=$('#demo')
-// The underside study starts just before the film advance phase.
-demo.onclick=()=>{demoStart=performance.now()-(view==='bottom'?2620:0);demo.disabled=true}
+let filmTravel=0
 const [motorShaft,lensShaft,focusRing,wiper,brush]=['MotorSpindle','LensSpindle','FocusRing','Wiper','FocusBrush'].map(get)
 const filmGears=[]
 if(t3)model.traverse(o=>{if(o.userData.filmRatio)filmGears.push(o)})
@@ -715,6 +647,7 @@ function message(text){
  clearTimeout(messageTimeout);messageTimeout=setTimeout(()=>msg.hidden=true,2000)
 }
 function display(){
+ $('#power span').textContent=power?'关机':'开机'
  const c=lcd.image.getContext('2d'),value=values[mode][selections[mode]]
  if(t3){
   c.fillStyle='#96a99c';c.fillRect(0,0,680,230)
@@ -968,15 +901,10 @@ function hitTest(e){
   return title
  }
 }
-function hover(e){
- tip.hidden=true
+function updateCursor(e){
  if(e.buttons||gesture)return
  const id=hitTest(e)
  canvas.style.cursor=id?(open?(inspection?'zoom-out':'zoom-in'):'pointer'):'grab'
- if(!id||inspection||progress&&progress!==1||open&&!t3)return
- tip.textContent=open?id.userData.title+(id.userData.basis?.startsWith('minoltakid')?' · 拆机图 '+id.userData.basis.slice(11).split(' · ')[0]:''):names[id];tip.hidden=false
- tip.style.left=Math.min(e.clientX+14,innerWidth-tip.offsetWidth-10)+'px'
- tip.style.top=Math.max(8,e.clientY-48)+'px'
 }
 function finishGesture(e){
  if(!gesture||gesture.pointer!==e.pointerId)return
@@ -987,7 +915,7 @@ canvas.addEventListener('pointerdown',e=>{
  if(e.button!==0||open||progress||gesture||!e.isPrimary)return
  const id=hitTest(e)
  if(!id)return
- spin(false);controls.enabled=false;tip.hidden=true
+ spin(false);controls.enabled=false
  gesture={id,x:e.clientX,y:e.clientY,pointer:e.pointerId,moved:false}
  if(id==='door'&&!doorOpen){
   const a=latch.localToWorld(new T.Vector3()).project(camera)
@@ -998,7 +926,7 @@ canvas.addEventListener('pointerdown',e=>{
  if(id==='shutter')focusPress()
 },{capture:true,signal})
 canvas.onpointermove=e=>{
- if(!gesture){hover(e);return}
+ if(!gesture){updateCursor(e);return}
  if(gesture.pointer!==e.pointerId)return
  const {x,y,id}=gesture,dx=e.clientX-x,dy=e.clientY-y
  if(gesture.axis){
@@ -1026,17 +954,15 @@ canvas.onpointermove=e=>{
  Object.assign(gesture,{x:e.clientX,y:e.clientY,moved:true})
 }
 canvas.onpointerup=finishGesture;canvas.onpointercancel=finishGesture;canvas.onlostpointercapture=finishGesture
-canvas.onpointerleave=()=>tip.hidden=true
 let pickStart
 canvas.addEventListener('pointerdown',e=>{pickStart=progress===1&&e.isPrimary?[e.clientX,e.clientY]:null},{signal})
 canvas.onclick=e=>{
  if(progress!==1||!pickStart||Math.hypot(e.clientX-pickStart[0],e.clientY-pickStart[1])>5)return
  const part=hitTest(e)
- tip.hidden=true
  if(inspection||part)inspect(inspection?null:part)
 }
 window.addEventListener('keydown',e=>{
- if(sectionDialog.open||e.repeat||['SELECT','BUTTON'].includes(e.target.tagName))return
+ if(e.repeat||['SELECT','BUTTON'].includes(e.target.tagName))return
  if(e.code==='Space'){e.preventDefault();action('shutter')}
  if(e.key==='ArrowRight'||e.key==='ArrowLeft')action('selector',e.key==='ArrowRight'?1:-1)
 },{signal})
@@ -1082,37 +1008,25 @@ function mechanisms(t,dt){
   const travel=leafStation.userData.stroke*(1-T.MathUtils.smoothstep(extension,.22,1))
   trap.scale.z=(9.86-travel-trap.position.z)/15.51
   // The shutter connector follows its optical station. Keep both legs the same length.
-  const elapsed=demoStart===null?0:t-demoStart
-  const running=demoStart!==null&&!(view==='circuits'&&closeStudy)&&['circuits','transport','bottom'].includes(view)&&!inspection&&elapsed<4130
-  const pull=running?T.MathUtils.smoothstep(elapsed,0,810)-T.MathUtils.smoothstep(elapsed,990,1840):0
-  if(demoStart!==null){
-   if(!running){if(elapsed>=4130&&!closeStudy)filmTravel+=38;demoStart=null;demo.disabled=false}
-   if(view==='circuits'||closeStudy){
-    for(const g of parts)if(g.optic&&g.inView)g.position.z=-g.userData.stroke*pull
-   }
-   dirty=shadowsDirty=true
-  }
-  movingLeg.position.z=flexEnd+(view==='circuits'?leafStation.position.z:-travel)
+  movingLeg.position.z=flexEnd-travel
   const fold=Math.acos((movingLeg.position.z-fixedLeg.position.z)/(2*fixedLeg.userData.span))
   fixedLeg.rotation.y=fold
   movingLeg.rotation.y=-fold
   wiper.rotation.y=dial.rotation.y
-  // Separate shafts for the base and lens motors. Hidden reductions are illustrative.
-  const feed=running&&!closeStudy?T.MathUtils.smoothstep(elapsed,2780,4020):0
-  const advance=running?filmTravel+38*feed:t<pressTime?Math.max(0,filmTravel-38):filmTravel
+  const advance=t<pressTime?Math.max(0,filmTravel-38):filmTravel
   move(drum.rotation,'y',-advance/6.65,12)
   move(fork.rotation,'y',-advance/10,12)
   for(const wheel of filmGears)wheel.rotation.y=fork.rotation.y*wheel.userData.filmRatio
   motorShaft.rotation.z=-6*fork.rotation.y
-  focusRing.rotation.z=2.19*(running?1-pull:T.MathUtils.smoothstep(extension,.22,1))
+  focusRing.rotation.z=2.19*T.MathUtils.smoothstep(extension,.22,1)
   lensShaft.rotation.z=8*focusRing.rotation.z
   for(const wheel of gearTrain)wheel.rotation.z=focusRing.rotation.z*wheel.userData.driveRatio
   brush.position.z=-9.11*(1-focusRing.rotation.z/2.19)
   // One bank opens, the other closes. Cock the first before releasing the second.
-  const shot=running?elapsed-2000:pressTime?t-pressTime+190:-1
+  const shot=pressTime?t-pressTime+190:-1
   const split=open&&!bare&&!inspection
-  const aOpen=shot>=0&&shot<(running?980:285)
-  const bClosed=shot>=(running?470:190)&&shot<(running?1160:370)
+  const aOpen=shot>=0&&shot<285
+  const bClosed=shot>=190&&shot<370
   for(const [i,b] of petals.entries()){
    const a=(i+.5)*2*Math.PI/3
    const first=split?3.4:aOpen?7.46:0
@@ -1123,7 +1037,7 @@ function mechanisms(t,dt){
    move(closing[i].position,'y',second*Math.sin(a+Math.PI/3),64)
   }
   for(const [i,v] of vanes.entries()){
-   const r=running?5.87-4.31*(T.MathUtils.smoothstep(elapsed,1590,2020)-T.MathUtils.smoothstep(elapsed,2630,3030)):split?2.8:Math.max(0,7.14*2.8/fStops[stop]-1.27)
+   const r=split?2.8:Math.max(0,7.14*2.8/fStops[stop]-1.27)
    move(v.position,'x',r*Math.cos(i*Math.PI*2/5),36)
    move(v.position,'y',r*Math.sin(i*Math.PI*2/5),36)
   }
@@ -1143,7 +1057,8 @@ function mechanisms(t,dt){
   for(const [i,b] of blades.entries())move(b.rotation,'z',open&&!bare ? -.39+i*.43 : stop===i+1?0:1.27+i*.12)
   for(const [index,half] of curtains.entries())move(half.position,'x',(index?1:-1)*(t<pressTime?0:open&&!bare?2.28:5.2),52)
  }
- move(shutter.position,'y',t<pressTime?-.64:pressed?-.35:0,42)
+ // The TC-1 cap stays above the fixed dark rim throughout both press stages.
+ move(shutter.position,'y',t<pressTime?(t3?-.64:-.34):pressed?(t3?-.35:-.18):0,42)
 
  if(!t3)move(lensGlass[1].position,'z',focusRest+(pressed||t<focusTime?.078:0))
  if(flashTime&&t>flashTime){flashTime=0;bulb.material.emissive.setScalar(1.24);$('#flare').hidden=true;dirty=true}
@@ -1160,28 +1075,26 @@ dispose=()=>{
  line.geometry.dispose();line.material.dispose()
  clearTimeout(messageTimeout);cancelShot()
  main.classList.remove('back','exploded','optical','macro')
- $('#studyTools').hidden=$('#sectionButton').hidden=$('#studyNote').hidden=$('#demo').hidden=true;$('#demo').disabled=false
- $('#views').hidden=true;$('#backTools').hidden=false;$('#backTools').classList.remove('open')
+ $('#views').hidden=$('#status').hidden=true
  $('#break span').textContent='BREAK'
  $('#break path').setAttribute('d',breakIcon)
- for(const btn of rearDetails)btn.textContent=btn.dataset.label
- tip.hidden=$('#status').hidden=true
+ canvas.style.cursor=''
  new Set([...resources.values(),screen.material,skin,backPane.material,lcdCover.material,...lensGlass.map(g=>g.children[0].material)]).forEach(m=>m.dispose())
  surface.dispose();lcd.dispose();screen.geometry.dispose()
 }
 function frame(t){
  if(signal.aborted)return
- const dt=Math.min(.1,(t-last)/1000);last=t
+ const dt=last?(t-last)/1000:1/60;last=t
  if(progress!==Number(open)&&!swing){progress=T.MathUtils.clamp(progress+(open?1:-1)*dt/1.44,0,1);shadowsDirty=progress===Number(open);fit()}
  mechanisms(t,dt)
- controls.update(dt)
+ controls.update(Math.min(.1,dt))
  if(dirty){
-  const moving=progress>0&&progress<1||detail>0&&detail<1
+  const moving=progress>0&&progress<1||detail>0&&detail<1||swing>0&&swing<1||extension>0&&extension<1
   renderer.shadowMap.enabled=innerWidth>750&&!moving
   if(shadowsDirty&&!moving){renderer.shadowMap.needsUpdate=true;shadowsDirty=false}
   visibility()
   renderer.render(scene,camera)
-  $('#loading').hidden=true
+  onFirstRender?.();onFirstRender=null
   dirty=false
  }
  requestAnimationFrame(frame)
@@ -1193,5 +1106,7 @@ requestAnimationFrame(frame)
 }
 start().catch(error=>{
  console.error(error)
- document.querySelector('#loading').textContent='模型加载失败，请使用支持 WebGL 2 的新版浏览器'
+ document.querySelector('#loading span').textContent='模型加载失败，请使用支持 WebGL 2 的新版浏览器'
+ document.querySelector('#loading progress').hidden=true
+ document.querySelector('canvas').setAttribute('aria-busy','false')
 })
