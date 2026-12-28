@@ -48,6 +48,11 @@ main:not(.exploded):not(.back) nav,#loading{left:31.5%}
 [hidden],#backTools:not(.open),:is(.exploded,.back) section{display:none!important}
 :is(.exploded,.back) header,.macro section{visibility:hidden}
 #views,#backTools{display:flex;gap:4px;background:#e1e3e5;border-radius:30px;padding:4px}
+#sectionButton,#studyTools{position:absolute;bottom:calc(8% + 74px);left:50%;transform:translateX(-50%);width:auto;padding:0 19px;height:36px;font-size:13px}
+#studyTools{display:flex;align-items:center;gap:8px;white-space:nowrap;padding:0}
+#studyTools button{width:auto;padding:0 14px;height:36px;font-size:13px;background:#f7f8fa}
+#studyTools button:hover{background:#e4e7eb}
+#studyNote{position:absolute;top:82px;left:50%;transform:translateX(-50%);white-space:nowrap;color:#686b70;font-size:12px;pointer-events:none}
 #views{top:28px}#backTools{bottom:calc(8% + 68px)}
 #views button,#backTools button{font-size:13px;border:0;width:auto;padding:0 18px;height:36px;background:none}
 :is(#views,#backTools) button:is(:hover,[aria-pressed=true]){background:#fff}
@@ -67,17 +72,27 @@ main.optical{color:#f4f4f2;background:radial-gradient(ellipse at 50% 41%,#333638
  section{position:relative;inset:auto;transform:none;margin:92px auto 40px;width:88%;max-width:590px}
  h1{font-size:62px;margin:10px 0 5px}dl{margin-top:21px}dl div{min-height:46px}
  #break{height:50px;width:155px}nav{bottom:5%;gap:10px}#backTools{bottom:calc(5% + 58px)}
+ #views:has(#circuits:not([hidden])){gap:1px}
+ #views:has(#circuits:not([hidden])) button{font-size:clamp(10px,3vw,12px);padding:0 clamp(2px,1.21vw,12px)}
  #views button,#backTools button{font-size:12px;padding:0 clamp(5px,2vw,15px)}
  .macro section{visibility:visible}
 }
+@media(max-width:420px){#studyTools{gap:5px}#studyTools button{padding:0 9px}#studyNote{font-size:11px}}
 @media(max-width:370px){strong{font-size:14px}header{margin:0 10px}.collection button{padding:0 8px}}
-@media(max-height:620px){#views{top:6px}.exploded nav,.back nav{bottom:2%}#break{height:44px}}
+@media(max-height:620px){#studyNote{top:55px}#views{top:6px}.exploded nav,.back nav{bottom:2%}#break{height:44px}#sectionButton,#studyTools{bottom:calc(2% + 48px)}}
+#sectionDialog{padding:24px 18px 18px;text-align:center;background:#f7f8f7;color:#293640;border:0;border-radius:20px;width:min(620px,94vw);max-height:93dvh}
+#sectionDialog::backdrop{background:#090b10b8}
+#sectionDialog h2{margin:0;font-size:clamp(17px,3vw,24px);letter-spacing:-.04em}
+#sectionDialog svg{width:100%;height:min(54vh,72vw);stroke:none;margin:10px auto}
+#sectionDialog p{font-size:clamp(11px,2vw,14px);letter-spacing:0}
+#sectionDialog small{font-size:11px;display:block;margin-top:5px;color:#64727a}
+#sectionDialog button{color:#283442;margin:16px auto 0;width:auto;padding:0 22px;font-size:13px;border-color:#ced4d8;background:#fff}
 </style>
 <main>
 <canvas aria-label="Minolta TC-1 交互模型"></canvas><div id="loading">正在加载 TC-1…</div>
 <header><strong><svg viewBox="0 0 36 36"><path d="M1 23l17 9 17-9v5l-17 9L1 28zM1 15l17 9 17-9v5l-17 9L1 20z"/><path fill="#ff5729" d="M1 10l17-9 17 9-17 9z"/></svg>Break The Camera</strong><div class="shelf" role="group" aria-label="相机馆藏">
 <button hidden aria-label="向左浏览相机"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>
-<div class="collection"><button id="tc1" aria-current="true" title="回到 TC-1 初始视角"><img id="thumb" alt="">Minolta TC-1</button></div>
+<div class="collection"><button id="tc1" aria-current="true" title="回到 TC-1 初始视角"><img id="thumb" alt="">Minolta TC-1</button><button id="t3" title="查看 Contax T3"><img alt="">Contax T3</button></div>
 <button hidden aria-label="向右浏览相机"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
 </div></header>
 <div id="stage"></div>
@@ -93,11 +108,17 @@ main.optical{color:#f4f4f2;background:radial-gradient(ellipse at 50% 41%,#333638
 <div><dt>尺寸</dt><dd>99 × 59 × 29.5 mm</dd></div>
 <div><dt>重量</dt><dd>185 g（不含电池）</dd></div>
 </dl></section>
-<div id="views" hidden aria-label="拆解视图"><button id="all" aria-pressed="true">整机</button><button id="optics">镜头组</button><button id="mechanics">机芯</button><button id="bareFront">去壳正面</button><button id="bareBack">去壳背面</button></div>
+<div id="views" hidden aria-label="拆解视图"><button id="all" aria-pressed="true">整机</button><button id="optics">镜头组</button><button id="mechanics">机芯</button><button id="circuits" hidden>电路示意</button><button id="transport" hidden>传动示意</button><button id="bareFront">去壳正面</button><button id="bareBack">去壳背面</button></div>
+<button id="sectionButton" hidden>查看光学剖面</button>
+<dialog id="sectionDialog" aria-labelledby="sectionTitle">
+<h2 id="sectionTitle"></h2><svg id="meridian" viewBox="0 0 640 540" role="img" aria-label="镜片轴向剖面"></svg>
+<p id="sectionInfo"></p><small>取自 3D 镜片轮廓 · 依参考图估算，机构位置示意</small>
+<form method="dialog"><button>返回镜头组</button></form></dialog>
+<div id="studyNote" hidden></div><div id="studyTools" hidden><button id="focusStudy">主板特写</button><button id="bottomStudy" hidden>底部传动</button><button id="demo" hidden>演示伸缩、快门与过片</button></div>
 <div id="backTools"><button id="door">打开机背</button><button id="corner" hidden>斜侧特写</button><button id="wellView" hidden>片仓仰视</button><button id="padView" hidden>压片板特写</button></div>
 <nav><button id="reset" title="重置视角" aria-label="重置视角"><svg viewBox="0 0 24 24"><path d="M4 10a8.3 8.3 0 1 1 1.5 7M4 4v6h6"/></svg></button>
 <button id="break"><svg viewBox="0 0 24 24"><path d="M9 9 3 3m0 5V3h5m7 6 6-6m-5 0h5v5M9 15l-6 6m5 0H3v-5m12-1 6 6m0-5v5h-5"/></svg><span>BREAK</span></button>
 <button id="spin" title="自动旋转" aria-label="自动旋转" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M5 9c-6 3-2 8 7 8s13-5 7-8M9 14l3 3-3 3M9 5l6 3.5L9 12Z"/></svg></button></nav>
 <div id="flare" hidden></div><div id="status" role="status" hidden></div><output hidden></output>
 </main>
-<script type="application/octet-stream" id="asset">/*MODEL*/</script><script>/*BUNDLE*/</script></html>
+<script type="application/octet-stream" id="asset">/*MODEL*/</script><script type="application/octet-stream" id="asset-t3">/*T3*/</script><script>/*BUNDLE*/</script></html>
