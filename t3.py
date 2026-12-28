@@ -581,12 +581,65 @@ nose=optic('InnerTube','内层伸缩镜筒',41)
 lathe(nose,ti,x,y,0,[(15.78,14.6),(17.04,14.6),(17.04,32.42),(16.88,32.62),(16.57,32.62),(16.5,32.06),(16.68,31.93),(16.68,30.75),(15.78,30.75)],144)
 ring(nose,blk,x,y,32.13,16.57,13.11,.42,n=128)
 bezel=optic('NameRing','Sonnar T* 铭圈',152)
-ring(bezel,ti,x,y,32.57,16.51,13.29,.47,n=160)
-for s,begin,end,sgn,m in [('Sonnar',-.916,-.34,1,ink),('2.8/35',-.054,.394,1,ink),('T*',.63,.82,1,red),('Carl Zeiss',-.42,.51,-1,ink)]:
-    for i,ch in enumerate(s):
-        if ch==' ':continue
-        a=begin+(end-begin)*i/(len(s)-1)
-        text(bezel,ch,x+14.87*sin(a),y+sgn*14.87*cos(a),32.821,.41 if ch in 'il.' else 1.26 if ch!='/' else .69,1.81 if ch not in 'arens.' else .31 if ch=='.' else 1.32,m,angle=-sgn*a)
+# Narrow bevels leave a flat printing surface between the two polished lips.
+lathe(bezel,ti,x,y,0,[(13.29,32.335),(16.51,32.335),(16.51,32.71),(16.415,32.805),
+    (16.32,32.805),(13.48,32.805),(13.385,32.805),(13.29,32.71)],160)
+ringInk=finish('LensLettering','45454e',.05,.64)
+ringRed=finish('LensCoatingMark','cc4433',.04,.56)
+# DSC_0002, viewed from the front. Angles from twelve/six o'clock, right positive.
+# Place glyphs by their baseline, so lowercase letters and the decimal sit low.
+def ringLetter(ch,deg,w,h,baseline,side=1):
+    a=radians(deg)
+    r=baseline+side*h/2
+    text(bezel,ch,x+r*sin(a),y+side*r*cos(a),32.849,w,h,ringInk,angle=-side*a)
+
+def ringMark(deg,r,outline,material=ringInk,side=1):
+    a=radians(deg)
+    points=[(x+(r+side*v)*sin(a)+u*cos(a),y+(side*r+v)*cos(a)-side*u*sin(a)) for u,v in outline]
+    plate(bezel,material,points,32.849,.006)
+
+# Uniform ink width along the rounded figures. Each segment is a line or cubic.
+def pen(start,*segments):
+    path=[Vector(start)]
+    for s in segments:
+        if len(s)==2:path.append(Vector(s))
+        else:
+            curve=geometry.interpolate_bezier(path[-1],Vector(s[:2]),Vector(s[2:4]),Vector(s[4:]),13)
+            path.extend(v.to_2d() for v in curve[1:])
+    normals=[Vector((p.y-q.y,q.x-p.x)).normalized() for p,q in zip(path,path[1:])]
+    offsets=[.13*(u+v)/(1+u.dot(v)) for u,v in zip([normals[0]]+normals,normals+[normals[-1]])]
+    return [p+d for p,d in zip(path,offsets)]+[p-d for p,d in zip(path,offsets)][::-1]
+
+for ch,deg,w in zip('Sonnar',[-52.9,-46,-39.3,-32.6,-25.5,-19],[1.28,1.11,1.08,1.08,1.22,.86]):
+    ringLetter(ch,deg,w,1.89 if ch=='S' else 1.34,14.12)
+# 2.8/35
+ringMark(-4.3,14.85,pen((-.44,.38),(-.44,1.01,.43,1.03,.43,.41),
+    (.43,.14,.16,-.09,-.05,-.28),(-.44,-.61),(-.44,-.82),(.57,-.82)))
+ringMark(-.3,14.01,circle(0,0,.15,24))
+ringLetter('8',3.6,1.15,1.93,13.86)
+ringMark(10.4,14.82,[(-.54,-.91),(-.29,-.91),(.54,.91),(.29,.91)])
+ringLetter('3',17.1,1.14,1.93,13.81)
+ringMark(23.2,14.77,pen((.47,.82),(-.32,.82),(-.39,.03),(-.10,.24,.45,.18,.45,-.33),
+    (.45,-1.03,-.38,-1.02,-.45,-.44)))
+# Carl Zeiss
+ringMark(-21.9,15.06,pen((.56,.33),(.51,.99,-.54,.97,-.54,.26),(-.54,-.26),
+    (-.54,-.97,.51,-.99,.56,-.33)),side=-1)
+for ch,deg,w in [('a',-14.7,1.21),('r',-8.8,.82),('e',13.2,1.08),('s',23,1.05),('s',28.7,1.05)]:
+    ringLetter(ch,deg,w,1.29,15.96,-1)
+ringMark(6.9,15.05,[(-.64,.88),(.64,.88),(.64,.66),(-.31,-.62),(.64,-.62),(.64,-.88),
+    (-.64,-.88),(-.64,-.66),(.31,.62),(-.64,.62)],side=-1)
+ringMark(-3.9,15.1,[(-.2,.87),(.045,.87),(.045,-.54),(.09,-.61),(.24,-.65),(.24,-.86),
+    (.05,-.86),(-.09,-.82),(-.17,-.72),(-.2,-.57)],side=-1)
+ringMark(18.2,15.32,rect(0,0,.24,1.28),side=-1)
+ringMark(18.2,14.34,circle(0,0,.125,24),side=-1)
+ringMark(38.5,14.81,[(-.66,.98),(.66,.98),(.66,.71),(.145,.71),(.145,-.98),
+    (-.145,-.98),(-.145,.71),(-.66,.71)],ringRed)
+# Six straight, square-ended arms, aligned with the local radius.
+star=[]
+for j in range(6):
+    a=j*pi/3
+    star.extend((u*cos(a)-v*sin(a),u*sin(a)+v*cos(a)) for u,v in [(.13,.96),(-.13,.96),(-.13,.13*sqrt(3))])
+ringMark(45.9,14.77,star,ringRed)
 baffle=optic('Baffles','遮光纹与滤镜卡口',143)
 holes=[rect(x,y,20.14,18.6,7.35)]
 for s in [-1,1]:
