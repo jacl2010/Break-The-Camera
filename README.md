@@ -1,6 +1,6 @@
 # Break The Camera
 
-[English](README-EN.md) · **简体中文**
+[English](README_EN.md) · **简体中文**
 
 一个可互动的 3D 小型相机博物馆。你可以旋转相机观察外观，拆开机身，再通过爆炸图查看镜头组和机芯的结构。
 
