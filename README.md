@@ -1,43 +1,43 @@
 # Break The Camera
 
-**English** · [简体中文](README.md)
+[English](README_EN.md) · **简体中文**
 
-An interactive 3D museum for compact cameras. Rotate a camera to inspect its exterior, open the body, then separate its mechanical and optical assemblies in an exploded view.
+一个可互动的 3D 小型相机博物馆。你可以旋转相机观察外观，拆开机身，再通过爆炸图查看镜头组和机芯的结构。
 
-## Collection
+## 馆藏
 
-| Camera | Year | Format |
+| 相机 | 年份 | 成像介质 |
 | --- | --- | --- |
-| Minolta TC-1 | 1996 | 35 mm film |
-| Contax T3 | 2001 | 35 mm film |
-| Sony RX1 | 2012 | Full-frame digital |
+| Minolta TC-1 | 1996 | 35 mm 胶片 |
+| Contax T3 | 2001 | 35 mm 胶片 |
+| Sony RX1 | 2012 | 全画幅数码 |
 
-## Explore a camera
+## 参观与拆解
 
-1. Select a camera from the collection. Drag to rotate the model.
-2. Click **DISASSEMBLE** to open the body, then **BREAK** to expand the parts into an exploded view.
-3. Use the view controls to focus on the optics, the mechanism, or the body with its shell removed.
-4. Click **ASSEMBLE** to put the camera back together.
+1. 从馆藏列表选择相机，拖动模型切换观察角度。
+2. 点击 **DISASSEMBLE** 拆开机身，再点击 **BREAK** 展开零件，进入爆炸视图。
+3. 通过视图按钮单独观察镜头组、机芯或去壳后的机身。
+4. 点击 **ASSEMBLE** 将相机装回。
 
-The exhibit is a visual exploration of camera construction. Refer to the manufacturer's service documentation for maintenance or repair.
+展厅用于观察相机结构。实际维护或维修请参考厂商的维修资料。
 
-## Run locally
+## 本地运行
 
-Download or clone the repository and open [`index.html`](index.html) in a browser with WebGL 2 support. The page bundles the viewer and all three models, so it can run offline.
+下载或克隆本仓库，用支持 WebGL 2 的浏览器打开 [`index.html`](index.html)。页面内嵌了查看器和三台相机的模型，可以离线浏览。
 
-To rebuild after editing the exhibit, run these commands from the repository root:
+修改展厅后，在仓库根目录运行以下命令重新构建。
 
 ```sh
 npm ci
 npm run build
 ```
 
-[`page.html`](page.html) contains the layout, [`camera.js`](camera.js) handles Three.js rendering and interaction, and [`build.mjs`](build.mjs) embeds the viewer and GLB models in `index.html`.
+[`page.html`](page.html) 定义页面布局，[`camera.js`](camera.js) 负责 Three.js 渲染和交互，[`build.mjs`](build.mjs) 将查看器和 GLB 模型打包进 `index.html`。
 
-## Modeling workflow
+## 建模流程
 
-The collection includes Blender project files and GLB exports. The related [Device 3D Replica Skill](https://github.com/jacl2010/device-3d-replica-skill) documents a workflow for modeling physical devices from reference photos and specifications.
+仓库包含 Blender 工程和 GLB 导出文件。相关的 [Device 3D Replica Skill](https://github.com/jacl2010/device-3d-replica-skill) 介绍了如何根据参考照片和规格资料复刻实体设备。
 
-## License
+## 许可证
 
-Released under the [MIT License](LICENSE).
+本项目采用 [MIT 许可证](LICENSE)。
