@@ -527,8 +527,25 @@ function prepareLayout(){
 const line=new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(lx,ly,-3),new T.Vector3(lx,ly,rx1?277:174)]),
  new T.LineDashedMaterial({color:0x9b9487,dashSize:1.12,gapSize:1,transparent:true,opacity:.68}))
 line.computeLineDistances();scene.add(line)
+const viewMenu=$('#views')
+const exhibitControls=[$('section'),$('#cameraTools')]
+function positionViewPill(){
+ if(viewMenu.hidden)return
+ const selected=viewMenu.querySelector('[aria-pressed=true]')
+ viewMenu.style.setProperty('--pill-left',selected.offsetLeft+'px')
+ viewMenu.style.setProperty('--pill-width',selected.offsetWidth+'px')
+}
 function guides(){
- $('#views').hidden=!open||progress!==1
+ const assembled=motion.matches?Number(!open):1-T.MathUtils.smoothstep(progress,0,.5)
+ main.style.setProperty('--assembled-ui-opacity',assembled)
+ for(const element of exhibitControls)element.inert=open||progress>0
+ const reveal=motion.matches?Number(open&&progress===1):T.MathUtils.smoothstep(progress,.5,1)
+ const wasHidden=viewMenu.hidden
+ viewMenu.hidden=reveal===0
+ viewMenu.inert=!open||progress!==1
+ viewMenu.style.setProperty('--views-opacity',reveal)
+ viewMenu.style.setProperty('--views-offset',12*(1-reveal)+'px')
+ if(wasHidden&&!viewMenu.hidden)positionViewPill()
  line.visible=view==='optics'&&progress===1&&!inspection
  line.quaternion.copy(model.quaternion)
  line.scale.copy(model.scale);line.position.copy(model.position)
@@ -678,7 +695,7 @@ function fit(){
  else{model.position.x+=doorFactor*(t3?-42:34);model.position.z+=doorFactor*26}
  dirty=true
 }
-function resize(){if(inspection)inspect(null);prepareLayout();shadowsDirty=true;measure();fit()}
+function resize(){positionViewPill();if(inspection)inspect(null);prepareLayout();shadowsDirty=true;measure();fit()}
 function spin(v){controls.autoRotate=v;$('#spin').setAttribute('aria-pressed',String(v))}
 const rearView=new T.Vector3(...(rx1?[-82,-328,-83]:t3?[-87,30,-337]:[-36,101,-315])).setLength(355)
 function reset(){
@@ -695,6 +712,7 @@ function setView(id){
  if(inspection)inspect(null)
  view=id
  for(const btn of document.querySelectorAll('#views button'))btn.setAttribute('aria-pressed',btn.id===id)
+ positionViewPill()
  shadowsDirty=true
  prepareLayout();reset()
 }
@@ -716,7 +734,6 @@ $('#break').onclick=()=>{
  targetProgress=targetProgress===1?0:targetProgress+.5
  open=targetProgress>0
  main.classList.toggle('exploded',open)
- $('#views').hidden=true
  backControls();setView('all')
  cancelShot();$('#status').hidden=true
  $('#break span').textContent=targetProgress===1?'ASSEMBLE':open?'BREAK':'DISASSEMBLE'
@@ -1339,6 +1356,8 @@ dispose=()=>{
  clearTimeout(messageTimeout);cancelShot()
  main.classList.remove('back','exploded','optical','macro')
  $('#views').hidden=$('#status').hidden=true
+ main.style.removeProperty('--assembled-ui-opacity')
+ for(const element of exhibitControls)element.inert=false
  $('#break span').textContent='DISASSEMBLE'
  $('#break path').setAttribute('d',breakIcon)
  canvas.style.cursor=''

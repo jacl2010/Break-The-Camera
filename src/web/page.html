@@ -61,16 +61,21 @@ nav{bottom:8%;gap:14px}
 #loading progress::-moz-progress-bar{background:var(--accent);border-radius:4px}
 #status{top:calc(var(--header) + 12px);pointer-events:none;background:#20262e;color:white;padding:10px 14px;border-radius:8px;font-size:12px}
 #flare{position:absolute;inset:0;pointer-events:none}
-[hidden],:is(.exploded,.back) section,.exploded #cameraTools,.back nav{display:none!important}
+[hidden],.back section,.back nav{display:none!important}
+section,#cameraTools{opacity:var(--assembled-ui-opacity,1)}
 .loading :is(canvas,nav,#cameraTools,.contact-shadow),.macro section{visibility:hidden}
-#views{top:calc(var(--header) + 12px);display:flex;gap:4px;background:#dce2ea;border-radius:30px;padding:4px;max-width:calc(100% - 16px)}
-#views button{font-size:13px;border:0;width:auto;padding:0 18px;height:36px;background:none}
-#views button:is(:hover,[aria-pressed=true]){background:#fff}
+#views{z-index:1;opacity:var(--views-opacity,0);transform:translate(-50%,var(--views-offset,0px));top:calc(var(--header) + 12px);display:flex;gap:4px;background:#dce2ea;border-radius:30px;padding:4px;max-width:calc(100% - 16px)}
+#views::before{content:"";position:absolute;top:4px;bottom:4px;left:0;width:var(--pill-width,0px);transform:translateX(var(--pill-left,0px));border-radius:30px;background:#fff;transition:transform .22s ease,width .22s ease;pointer-events:none}
+#views button{position:relative;flex:none;font-size:13px;border:0;width:auto;padding:0 18px;height:36px;background:none}
+#views button:not([aria-pressed=true]):hover{background:#ffffff55}
+@media(prefers-reduced-motion:reduce){#views::before{transition:none}}
 main.exploded,main.back{height:100dvh;min-height:0;position:fixed;inset:0}
 main.optical{color:#f4f4f2;background:radial-gradient(ellipse at 50% 41%,#333638,#16181a 76%,#101112)}
 .optical button{border-color:#ffffff36;background:#ffffff0a}
 .optical .collection button{transition:border-color .2s}
-.optical .collection button:is(:hover,[aria-current=true]),.optical #views button:is(:hover,[aria-pressed=true]),.optical nav button:not(#break):is(:hover,[aria-pressed=true]){background:#414549}
+.optical .collection button:is(:hover,[aria-current=true]),.optical nav button:not(#break):is(:hover,[aria-pressed=true]){background:#414549}
+.optical #views::before{background:#414549}
+.optical #views button:not([aria-pressed=true]):hover{background:#ffffff12}
 .optical #views{background:#232528}
 .optical #break{background:#f5f4ee;color:#161717}
 @media(max-width:900px){
@@ -80,7 +85,6 @@ main.optical{color:#f4f4f2;background:radial-gradient(ellipse at 50% 41%,#333638
  .collection button{height:38px;padding:0 9px;gap:5px;font-size:12px}.collection img{width:32px;height:25px}
  #stage{position:relative;inset:auto;height:var(--stage);margin-top:var(--tool-space)}
  #cameraTools{top:calc(var(--header) + 10px);transform:none;display:flex;gap:6px}
- .back #cameraTools{top:auto;bottom:5%}
  #cameraTools button{height:34px;padding:0 10px;font-size:12px}
  main nav{top:var(--nav-top);bottom:auto}
  section{position:relative;inset:auto;transform:none;margin:88px auto 40px;width:88%;max-width:590px}
