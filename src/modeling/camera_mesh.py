@@ -5,7 +5,7 @@ from mathutils import Vector, geometry, Matrix
 from pathlib import Path
 from collections import defaultdict
 
-out = Path(__file__).resolve().parent
+out = Path(__file__).resolve().parents[2] / 'Resources' / 'models'
 bpy.ops.wm.read_factory_settings(use_empty=True)
 sc = bpy.context.scene
 sc.unit_settings.system='METRIC'
