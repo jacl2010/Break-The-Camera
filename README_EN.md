@@ -1,6 +1,6 @@
 # Break The Camera
 
-**English** · [简体中文](README_zh-CN.md)
+**English** · [简体中文](README.md)
 
 An interactive 3D museum for compact cameras. Rotate a camera to inspect its exterior, open the body, then separate its mechanical and optical assemblies in an exploded view.
 
