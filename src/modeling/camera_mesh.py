@@ -232,11 +232,13 @@ def export(filename):
         o.rotation_euler=(-o.location).to_track_quat('-Z','Y').to_euler()
     cam=bpy.data.cameras.new('85 mm');cam.lens=85
     sc.camera=bpy.data.objects.new('Product view',cam);studio.objects.link(sc.camera)
-    sc.camera.location=(116,-301,101);sc.camera.rotation_euler=(-sc.camera.location).to_track_quat('-Z','Y').to_euler()
+    sc.camera.location=(116,-301,101)
+    if filename=='XPan':sc.camera.location=(-262,-886,294)
+    sc.camera.rotation_euler=(-sc.camera.location).to_track_quat('-Z','Y').to_euler()
     sc.render.engine='CYCLES';sc.cycles.samples=24;sc.render.resolution_x=1600;sc.render.resolution_y=1200
     for area in bpy.context.screen.areas if bpy.context.screen else []:
         if area.type=='VIEW_3D':
-            a=area.spaces.active;a.overlay.show_overlays=False;a.region_3d.view_distance=142
+            a=area.spaces.active;a.overlay.show_overlays=False;a.region_3d.view_distance=410 if filename=='XPan' else 142
             a.region_3d.view_rotation=sc.camera.rotation_euler.to_quaternion()
             a.shading.color_type='MATERIAL';a.shading.show_cavity=True
     bpy.context.view_layer.update()
@@ -247,10 +249,13 @@ def export(filename):
         offset=Vector(group['explode'])
         if 'lensStation' in group:
             depths=[(child.matrix_world@Vector(corner)).y for child in group.children_recursive if child.type=='MESH' for corner in child.bound_box]
-            offset.z=group['lensStation']*1.26+13+(min(depths)+max(depths))*.5
+            station=group['lensStation']
+            offset.z=(station+38 if filename=='XPan' else station*1.26+13)+(min(depths)+max(depths))*.5
             group['explode']=list(offset)
         delay=18 if 'lensStation' in group else 0 if abs(offset.y)>=40 or abs(offset.z)>=60 else 9
         group['delay']=delay/75
+        # Spare lenses remain on their own seats during the native animation.
+        if group.location.length:continue
         if offset.length==0:continue
         group.keyframe_insert(data_path='location',frame=1+delay)
         group.location=xyz(offset)
