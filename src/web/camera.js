@@ -75,34 +75,22 @@ const specs={
  rx1:['<i></i>SONY &nbsp; / &nbsp; 2012','RX1','索尼 · 全画幅固定镜头数码相机','Sonnar T* 35 mm F2','7 组 8 片','F2 – F22','30 s – 1/4000 s（随光圈）','镁合金外壳','113.3 × 65.4 × 69.6 mm','453 g（仅机身）']
 }
 const selectedId=()=>Object.hasOwn(specs,location.hash.slice(1))?location.hash.slice(1):'tc1'
-const homes={xpan:new T.Vector3(-138,91,315).setLength(355),rx1:new T.Vector3(142,82,315).setLength(355),tc1:new T.Vector3(75,86,337).setLength(355),t3:new T.Vector3(149,110,313).setLength(355)}
+const compactHome=new T.Vector3(149,110,313).setLength(355)
+const homes={xpan:new T.Vector3(-138,91,315).setLength(355),rx1:new T.Vector3(142,82,315).setLength(355),tc1:compactHome,t3:compactHome}
 const models={}
 
 const loading=$('#loading'),loadingText=$('#loading span'),loadingProgress=$('#loading progress')
 const afterPaint=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
-const assets=(async()=>{
- await afterPaint()
- renderer.setSize(184,136)
- camera.aspect=184/136;camera.fov=14;camera.updateProjectionMatrix()
- let completed=0
- await Promise.all(Object.keys(specs).map(async id=>{
-  const el=$(id==='tc1'?'#asset':'#asset-'+id)
-  const packed=Uint8Array.fromBase64?Uint8Array.fromBase64(el.textContent):decode64(el.textContent)
-  el.textContent=''
-  const stream=new Blob([packed]).stream().pipeThrough(new DecompressionStream('gzip'))
-  const {scene:asset}=await new GLTFLoader().parseAsync(await new Response(stream).arrayBuffer(),'')
-  const model=models[id]=asset.getObjectByName(id.toUpperCase())
-  camera.fov=id==='xpan'?21:id==='rx1'?17:14
-  if(id==='xpan')for(const p of model.children)p.visible=!p.userData.accessory&&(!p.userData.focal||p.userData.focal===45)
-  camera.updateProjectionMatrix()
-  camera.position.copy(homes.t3);camera.lookAt(0,0,0)
-  model.scale.setScalar(1);scene.add(model)
-  renderer.render(scene,camera)
-  $('#'+id+' img').src=canvas.toDataURL('image/webp')
-  scene.remove(model)
-  loadingProgress.value=++completed*80/Object.keys(specs).length
- }))
-})()
+async function loadModel(id){
+ const el=$(id==='tc1'?'#asset':'#asset-'+id)
+ const packed=Uint8Array.fromBase64?Uint8Array.fromBase64(el.textContent):decode64(el.textContent)
+ const stream=new Blob([packed]).stream().pipeThrough(new DecompressionStream('gzip'))
+ const {scene:asset}=await new GLTFLoader().parseAsync(await new Response(stream).arrayBuffer(),'')
+ const model=asset.getObjectByName(id.toUpperCase())
+ if(id==='xpan')for(const p of model.children)p.visible=!p.userData.accessory&&(!p.userData.focal||p.userData.focal===45)
+ el.textContent=''
+ return model
+}
 const breakIcon=$('#break path').getAttribute('d')
 let active,dispose,exhibitActive,selection=0
 async function selectModel(){
@@ -111,11 +99,11 @@ async function selectModel(){
  const request=++selection
  main.classList.add('loading')
  loading.hidden=loadingProgress.hidden=false
- loadingProgress.value=Object.keys(models).length*80/Object.keys(specs).length
+ loadingProgress.value=0
  canvas.setAttribute('aria-busy','true')
  dispose?.()
  active=dispose=null
- const item=$('#'+id),name=item.textContent.trim()
+ const item=$('#'+id),name=item.querySelector('.maker').textContent+' '+specs[id][1]
  loadingText.textContent='正在加载 '+name+'…'
  collection.querySelector('[aria-current]')?.removeAttribute('aria-current')
  item.setAttribute('aria-current','true')
@@ -125,12 +113,18 @@ async function selectModel(){
  canvas.setAttribute('aria-label',name+' 交互模型')
  specNodes.forEach((el,i)=>el.innerHTML=specs[id][i])
  try{
-  await Promise.all([assets,afterPaint()])
+  await afterPaint()
+  if(request!==selection)return
+  loadingProgress.value=20
+  const model=await (models[id]??=loadModel(id).catch(error=>{
+   delete models[id]
+   throw error
+  }))
   if(request!==selection)return
   loadingProgress.value=85
   await afterPaint()
   if(request!==selection)return
-  show(id,()=>{
+  show(id,model.clone(),()=>{
    loadingProgress.value=100
    requestAnimationFrame(()=>{
     if(request!==selection)return
@@ -157,8 +151,8 @@ collection.onclick=e=>{
 }
 window.addEventListener('hashchange',selectModel)
 selectModel()
-function show(id,onFirstRender){
-const xpan=id==='xpan',rx1=id==='rx1',t3=id==='t3',model=models[id].clone(),home=homes[id]
+function show(id,model,onFirstRender){
+const xpan=id==='xpan',rx1=id==='rx1',t3=id==='t3',home=homes[id]
 camera.near=rx1?5:1
 const events=new AbortController(),{signal}=events
 const resources=new Map()
@@ -962,6 +956,7 @@ if(xpan){
  for(const [slot,f] of spare.entries()){
   const button=document.createElement('button')
   button.className='lens-choice'
+  button.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h17l-4-4M21 16H4l4 4"/></svg><span></span>'
   button.onclick=()=>exchange(slot)
   main.append(button);lensButtons.push(button)
  }
@@ -974,7 +969,7 @@ function lensLabels(){
  specNodes[5].textContent='F'+aperture+' – F22'
  for(const [i,f] of spare.entries()){
   const button=lensButtons[i]
-  button.textContent=f+' mm  F'+lensSpecs[f][0]
+  button.querySelector('span').textContent=f+' mm  F'+lensSpecs[f][0]
   button.title='换上 '+button.textContent
   button.setAttribute('aria-label',button.title)
  }
